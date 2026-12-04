@@ -9,7 +9,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
 
     init(hotKeyDisplay: String, onOpenSettings: @escaping () -> Void, onDismiss: @escaping () -> Void) {
         self.onDismiss = onDismiss
-        let window = NSWindow(
+        let window = EscDismissibleWindow(
             contentRect: NSRect(origin: .zero, size: NSSize(width: 460, height: 320)),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,

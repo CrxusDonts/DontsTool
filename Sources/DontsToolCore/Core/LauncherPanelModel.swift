@@ -30,7 +30,11 @@ public final class LauncherPanelModel: ObservableObject {
     @Published public private(set) var isActionPanelOpen = false
     @Published public private(set) var selectedActionIndex = 0
     @Published public private(set) var attachedContent: ContentDescriptor?
+    @Published public private(set) var attachedImage: AIImageAttachment?
+    @Published public private(set) var isContentPreviewExpanded = false
     @Published public private(set) var availableUpdateVersion: String?
+
+    private static let expandedPreviewCharacterLimit = 8_000
 
     private let coordinator: SearchCoordinator
     private var toastTask: Task<Void, Never>?
@@ -116,6 +120,12 @@ public final class LauncherPanelModel: ObservableObject {
             closeActionPanel()
         }
         isDefaultList = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if let attachedImage, let contentProvider {
+            coordinator.cancel()
+            isDefaultList = false
+            replaceResults(contentProvider.items(for: attachedImage, matching: query), status: .idle)
+            return
+        }
         if let contentText, let contentProvider {
             coordinator.cancel()
             isDefaultList = false
@@ -137,6 +147,24 @@ public final class LauncherPanelModel: ObservableObject {
         replaceResults([], status: .idle)
     }
 
+    public var expandedContentPreview: (text: String, truncated: Bool)? {
+        guard let contentText, attachedContent != nil else { return nil }
+        if contentText.count > Self.expandedPreviewCharacterLimit {
+            return (String(contentText.prefix(Self.expandedPreviewCharacterLimit)), true)
+        }
+        return (contentText, false)
+    }
+
+    public func toggleContentPreview() {
+        guard attachedContent != nil else { return }
+        isContentPreviewExpanded.toggle()
+    }
+
+    public func collapseContentPreview() {
+        guard isContentPreviewExpanded else { return }
+        isContentPreviewExpanded = false
+    }
+
     @discardableResult
     public func attachContent(_ text: String) -> Bool {
         guard contentProvider != nil, let descriptor = ContentDescriptor(text: text) else { return false }
@@ -144,7 +172,27 @@ public final class LauncherPanelModel: ObservableObject {
         if let searchInterval { Performance.end(searchInterval); self.searchInterval = nil }
         closeActionPanel()
         attachedContent = descriptor
+        attachedImage = nil
+        isContentPreviewExpanded = false
         contentText = text
+        queryText = ""
+        queryRoute = nil
+        submittedQuery = nil
+        selectedIndex = 0
+        submit("")
+        return true
+    }
+
+    @discardableResult
+    public func attachImage(_ image: AIImageAttachment) -> Bool {
+        guard contentProvider != nil, let descriptor = ContentDescriptor(image: image) else { return false }
+        coordinator.cancel()
+        if let searchInterval { Performance.end(searchInterval); self.searchInterval = nil }
+        closeActionPanel()
+        attachedContent = descriptor
+        attachedImage = image
+        isContentPreviewExpanded = false
+        contentText = nil
         queryText = ""
         queryRoute = nil
         submittedQuery = nil
@@ -157,6 +205,8 @@ public final class LauncherPanelModel: ObservableObject {
     public func clearContent() -> Bool {
         guard attachedContent != nil else { return false }
         attachedContent = nil
+        attachedImage = nil
+        isContentPreviewExpanded = false
         contentText = nil
         queryText = ""
         queryRoute = nil
@@ -186,7 +236,8 @@ public final class LauncherPanelModel: ObservableObject {
 
     public func moveSelection(by delta: Int) {
         guard !items.isEmpty else { return }
-        let next = min(max(selectedIndex + delta, 0), items.count - 1)
+        let count = items.count
+        let next = ((selectedIndex + delta) % count + count) % count
         guard next != selectedIndex else { return }
         selectedIndex = next
     }
@@ -221,7 +272,8 @@ public final class LauncherPanelModel: ObservableObject {
 
     public func moveActionSelection(by delta: Int) {
         guard isActionPanelOpen, !actionItems.isEmpty else { return }
-        selectedActionIndex = min(max(selectedActionIndex + delta, 0), actionItems.count - 1)
+        let count = actionItems.count
+        selectedActionIndex = ((selectedActionIndex + delta) % count + count) % count
     }
 
     public func selectAction(index: Int) {

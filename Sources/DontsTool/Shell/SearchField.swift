@@ -12,6 +12,7 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
     var onRescan: (() -> Void)?
     var onShowActions: (() -> Void)?
     var onCopyFilePath: (() -> Bool)?
+    var onToggleContentPreview: (() -> Bool)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -92,6 +93,10 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
             }
         case 53:
             onCancel?()
+        case 48:
+            if onToggleContentPreview?() != true {
+                super.keyDown(with: event)
+            }
         default:
             super.keyDown(with: event)
         }
@@ -126,6 +131,8 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
         case #selector(NSResponder.cancelOperation(_:)):
             onCancel?()
             return true
+        case #selector(NSResponder.insertTab(_:)):
+            return onToggleContentPreview?() == true
         default:
             return false
         }
@@ -136,6 +143,7 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
 /// shortcuts and Chinese marked-text behaviour remain NSTextView's own.
 final class LauncherFieldEditor: NSTextView {
     var onPasteContent: ((String) -> Bool)?
+    var onPasteImage: ((NSPasteboard) -> Bool)?
     var pasteboardForPaste: () -> NSPasteboard = { .general }
     var onCompositionChange: ((Bool, String) -> Void)?
     private var compositionEditDepth = 0
@@ -188,8 +196,10 @@ final class LauncherFieldEditor: NSTextView {
     }
 
     private func attachPastedContent() -> Bool {
-        guard string.isEmpty, !hasMarkedText(),
-              let text = pasteboardForPaste().string(forType: .string) else { return false }
+        guard string.isEmpty, !hasMarkedText() else { return false }
+        let pasteboard = pasteboardForPaste()
+        if onPasteImage?(pasteboard) == true { return true }
+        guard let text = pasteboard.string(forType: .string) else { return false }
         return onPasteContent?(text) == true
     }
 }

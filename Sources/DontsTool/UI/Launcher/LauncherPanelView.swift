@@ -12,6 +12,7 @@ struct LauncherPanelView: View {
     let onExecuteAction: (Int) -> Void
     let onClearQuery: () -> Void
     let onClearContent: () -> Void
+    var onToggleContentPreview: (() -> Void)? = nil
     let onShowActions: () -> Void
     var onCopyFilePath: ((Int) -> Void)? = nil
     var onOpenUpdate: (() -> Void)? = nil
@@ -29,8 +30,21 @@ struct LauncherPanelView: View {
                 onOpenSettings: onOpenSettings
             )
             if let content = model.attachedContent {
-                ContentAttachmentView(content: content, onClear: onClearContent)
-                    .transition(.opacity.combined(with: .offset(y: Motion.reduceMotion ? 0 : -6)))
+                ContentAttachmentView(
+                    content: content,
+                    attachedImage: model.attachedImage,
+                    isExpanded: model.isContentPreviewExpanded,
+                    expandedPreview: model.expandedContentPreview,
+                    onToggleExpand: {
+                        if let onToggleContentPreview {
+                            onToggleContentPreview()
+                        } else {
+                            model.toggleContentPreview()
+                        }
+                    },
+                    onClear: onClearContent
+                )
+                .transition(.opacity.combined(with: .offset(y: Motion.reduceMotion ? 0 : -6)))
             }
             resultList
             PanelFooterView(
@@ -69,6 +83,7 @@ struct LauncherPanelView: View {
         }
         .animation(Motion.paletteEasing, value: model.isActionPanelOpen)
         .animation(Motion.contentEasing, value: model.attachedContent)
+        .animation(Motion.contentEasing, value: model.isContentPreviewExpanded)
         .overlay(alignment: .bottom) { toast }
     }
 
@@ -313,42 +328,39 @@ struct SearchHeaderView: View {
 
 private struct ContentAttachmentView: View {
     let content: ContentDescriptor
+    let attachedImage: AIImageAttachment?
+    let isExpanded: Bool
+    let expandedPreview: (text: String, truncated: Bool)?
+    let onToggleExpand: () -> Void
     let onClear: () -> Void
 
     private var symbol: String {
         switch content.kind {
         case .json: "curlybraces"
         case .url: "link"
+        case .timestamp: "clock"
+        case .image: "photo"
         case .text: "text.alignleft"
         }
     }
 
+    private var usesMonospacedPreview: Bool {
+        switch content.kind {
+        case .json, .url, .timestamp: true
+        case .image, .text: false
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 24, height: 24)
-                .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 6))
-            Text(content.displayTitle)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.ink)
-            Text(content.summary)
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.secondary)
-            Spacer()
-            Button(action: onClear) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.tertiary)
-                    .frame(width: 22, height: 22)
+        VStack(alignment: .leading, spacing: 6) {
+            if content.kind == .image, let attachedImage, let nsImage = NSImage(data: attachedImage.data) {
+                imageAttachmentBody(nsImage: nsImage)
+            } else {
+                textAttachmentBody
             }
-            .buttonStyle(.plain)
-            .help("移除内容（Esc）")
-            .accessibilityLabel("移除附加内容")
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.controlBorder, lineWidth: 0.5))
         .padding(.horizontal, Metrics.panelHorizontalInset)
@@ -356,6 +368,157 @@ private struct ContentAttachmentView: View {
         .padding(.bottom, 2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("已附加\(content.displayTitle)，\(content.summary)")
+    }
+
+    @ViewBuilder
+    private func imageAttachmentBody(nsImage: NSImage) -> some View {
+        HStack(spacing: 10) {
+            Button(action: onToggleExpand) {
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 54, height: 38)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.controlBorder, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .help("点击或按 Tab 展开大图预览")
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(content.displayTitle)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text(content.summary)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.secondary)
+                        .lineLimit(1)
+                }
+                Text(isExpanded ? "按 Tab 或 Esc 收起大图预览" : content.preview)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.tertiary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            previewToggleButton
+            clearButton
+        }
+
+        if isExpanded {
+            Image(nsImage: nsImage)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity)
+                .frame(height: 146)
+                .padding(6)
+                .background(Theme.panelSolid.opacity(0.75), in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.separator, lineWidth: 0.5))
+        }
+    }
+
+    @ViewBuilder
+    private var textAttachmentBody: some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 22, height: 22)
+                .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 6))
+
+            Text(content.displayTitle)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+
+            Text(content.summary)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.secondary)
+                .lineLimit(1)
+
+            if let hint = content.timestampHint {
+                Text("→ \(hint)")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Theme.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 4))
+            }
+
+            Spacer(minLength: 6)
+
+            previewToggleButton
+            clearButton
+        }
+
+        if isExpanded, let expanded = expandedPreview {
+            VStack(alignment: .leading, spacing: 4) {
+                ScrollView(.vertical) {
+                    Text(expanded.text)
+                        .font(usesMonospacedPreview ? .system(size: 11.5, design: .monospaced) : .system(size: 12))
+                        .foregroundStyle(Theme.ink)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 7)
+                }
+                .frame(height: 112)
+                .background(Theme.panelSolid.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.separator, lineWidth: 0.5))
+
+                if expanded.truncated {
+                    Text("已截取前 8,000 个字符用于预览，执行下方操作将在工具窗口中带入完整内容")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Theme.tertiary)
+                }
+            }
+        } else {
+            Button(action: onToggleExpand) {
+                Text(content.preview)
+                    .font(usesMonospacedPreview ? .system(size: 11.5, design: .monospaced) : .system(size: 12))
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("点击或按 Tab 展开完整预览")
+        }
+    }
+
+    private var previewToggleButton: some View {
+        Button(action: onToggleExpand) {
+            HStack(spacing: 4) {
+                Text(isExpanded ? "收起" : "预览")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Theme.secondary)
+                KeyCap(text: "⇥")
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.controlBorder, lineWidth: 0.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LauncherPressStyle())
+        .help(isExpanded ? "收起内容预览（Tab / Esc）" : "展开查看完整预览（Tab）")
+        .accessibilityLabel(isExpanded ? "收起内容预览" : "展开内容预览")
+    }
+
+    private var clearButton: some View {
+        Button(action: onClear) {
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.tertiary)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("移除内容（Esc）")
+        .accessibilityLabel("移除附加内容")
     }
 }
 
@@ -382,9 +545,18 @@ enum LauncherPanelLayout {
             return clamped(currentHeight)
         }
 
+        let attachmentHeight: CGFloat = if let attached = model.attachedContent {
+            if model.isContentPreviewExpanded {
+                attached.kind == .image ? 222 : Metrics.attachmentExpandedHeight
+            } else {
+                Metrics.attachmentBarHeight
+            }
+        } else {
+            0
+        }
         let chromeHeight = Metrics.headerHeight
             + Metrics.footerHeight
-            + (model.attachedContent != nil ? Metrics.attachmentBarHeight : 0)
+            + attachmentHeight
 
         let bodyHeight: CGFloat
         if model.showsEmptyState || model.sections.isEmpty {

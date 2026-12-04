@@ -2,10 +2,22 @@ import AppKit
 import DontsToolCore
 import SwiftUI
 
+@MainActor
+final class QuickAIWindowState: ObservableObject {
+    @Published var isSidebarVisible: Bool
+
+    init(isSidebarVisible: Bool = true) {
+        self.isSidebarVisible = isSidebarVisible
+    }
+}
+
 struct QuickAIWindowView: View {
     @ObservedObject var session: QuickAISession
+    @ObservedObject var history: QuickAIHistoryStore
+    @ObservedObject var windowState: QuickAIWindowState
     let onOpenSettings: () -> Void
     let onNewWindow: () -> Void
+    let onToggleSidebar: () -> Void
     let onCloseWindow: () -> Void
 
     @State private var copiedMessageID: UUID?
@@ -13,90 +25,131 @@ struct QuickAIWindowView: View {
     private static let bottomAnchorID = "quick-ai-bottom-anchor"
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
-            Theme.separator.frame(height: 0.5)
-            conversationBody
-            Theme.separator.frame(height: 0.5)
-            composerBar
-        }
-        .background(Theme.panelSolid)
-    }
+        HStack(spacing: 0) {
+            if windowState.isSidebarVisible {
+                QuickAISidebarView(
+                    history: history,
+                    activeConversationID: session.conversationID,
+                    onSelect: { record in
+                        session.loadConversation(record)
+                    },
+                    onNewChat: {
+                        session.startNewConversation()
+                    },
+                    onToggleSidebar: onToggleSidebar,
+                    onDelete: { id in
+                        history.delete(id: id)
+                        if session.conversationID == id {
+                            session.startNewConversation()
+                        }
+                    },
+                    onRename: { id, newTitle in
+                        history.rename(id: id, title: newTitle)
+                        if session.conversationID == id {
+                            session.renameTitle(newTitle)
+                        }
+                    }
+                )
+                .frame(width: 224)
 
-    // MARK: - Header
-
-    private var headerBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 7) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                Text(session.title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
+                ToolTheme.border.frame(width: 0.5)
             }
 
-            if session.isConfigured {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Theme.success)
-                        .frame(width: 5, height: 5)
-                    Text(session.activeModelDisplay)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.secondary)
-                        .lineLimit(1)
+            VStack(spacing: 0) {
+                headerBar
+                ToolTheme.border.frame(height: 0.5)
+                conversationBody
+                ToolTheme.border.frame(height: 0.5)
+                composerBar
+            }
+            .background(ToolTheme.editor)
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .background(ToolTheme.editor)
+        .foregroundStyle(ToolTheme.ink)
+    }
+
+    // MARK: - Unified 40pt Traffic-Light-Aligned Header
+
+    private var headerBar: some View {
+        HStack(spacing: 8) {
+            if !windowState.isSidebarVisible {
+                Color.clear.frame(width: 68, height: 1)
+                headerIconButton(
+                    symbol: "sidebar.left",
+                    help: "展开历史侧栏（⌘\\）",
+                    isActive: false,
+                    action: onToggleSidebar
+                )
+                headerIconButton(
+                    symbol: "plus",
+                    help: "开始新对话",
+                    isActive: false
+                ) {
+                    session.startNewConversation()
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Theme.controlFill, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.controlBorder, lineWidth: 0.5))
-                .help(session.activeModelDisplay)
-            } else {
-                Button(action: onOpenSettings) {
+            }
+
+            HStack(spacing: 7) {
+                Text(session.title.isEmpty ? "AI 快问" : session.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(ToolTheme.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if session.isConfigured {
                     HStack(spacing: 5) {
                         Circle()
-                            .fill(Theme.warning)
+                            .fill(Theme.success)
                             .frame(width: 5, height: 5)
-                        Text("未配置模型")
+                        Text(session.activeModelDisplay)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Theme.warning)
+                            .foregroundStyle(ToolTheme.secondary)
+                            .lineLimit(1)
                     }
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Theme.warning.opacity(0.12), in: Capsule())
+                    .padding(.vertical, 2.5)
+                    .background(Theme.controlFill, in: Capsule())
+                    .overlay(Capsule().strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                    .help(session.activeModelDisplay)
+                } else {
+                    Button(action: onOpenSettings) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(Theme.warning)
+                                .frame(width: 5, height: 5)
+                            Text("未配置模型")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Theme.warning)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(Theme.warning.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("打开「设置 → 模型服务」配置大模型")
                 }
-                .buttonStyle(.plain)
-                .help("打开「设置 → 模型服务」配置大模型")
             }
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 6) {
-                toolbarIconButton(
-                    symbol: "plus",
-                    help: "新建 AI 对话窗口（⌘N）",
-                    isActive: false,
-                    action: onNewWindow
-                )
-                toolbarIconButton(
+            HStack(spacing: 4) {
+                headerIconButton(
                     symbol: session.isPinned ? "pin.fill" : "pin",
                     help: session.isPinned ? "取消窗口置顶" : "置顶窗口",
                     isActive: session.isPinned
                 ) {
                     session.isPinned.toggle()
                 }
-                toolbarIconButton(
-                    symbol: "arrow.counterclockwise",
-                    help: "清空当前对话",
-                    isActive: false
-                ) {
-                    session.resetConversation()
-                }
-                .disabled(session.messages.isEmpty && !session.isStreaming)
-                .opacity((session.messages.isEmpty && !session.isStreaming) ? 0.45 : 1)
 
-                toolbarIconButton(
+                headerIconButton(
+                    symbol: "square.and.pencil",
+                    help: "新建独立 AI 窗口（⌘N）",
+                    isActive: false,
+                    action: onNewWindow
+                )
+
+                headerIconButton(
                     symbol: "gearshape",
                     help: "打开模型服务设置",
                     isActive: false,
@@ -104,12 +157,13 @@ struct QuickAIWindowView: View {
                 )
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Theme.headerBase)
+        .padding(.leading, windowState.isSidebarVisible ? 14 : 0)
+        .padding(.trailing, 12)
+        .frame(height: 40)
+        .background(ToolTheme.shell)
     }
 
-    private func toolbarIconButton(
+    private func headerIconButton(
         symbol: String,
         help: String,
         isActive: Bool,
@@ -117,17 +171,14 @@ struct QuickAIWindowView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isActive ? Theme.accent : Theme.secondary)
-                .frame(width: 26, height: 24)
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(isActive ? ToolTheme.accent : ToolTheme.secondary)
+                .frame(width: 26, height: 26)
                 .background(
-                    isActive ? Theme.accentFill : Theme.controlFill,
+                    isActive ? Theme.accentFill : Color.clear,
                     in: RoundedRectangle(cornerRadius: 6)
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(isActive ? Theme.accentBorder : Theme.controlBorder, lineWidth: 0.5)
-                )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(help)
@@ -251,7 +302,7 @@ struct QuickAIWindowView: View {
             Text("输入问题后按 ↵ 发送，⇧↵ 换行")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.secondary)
-            Text("当前使用 \(session.activeModelDisplay)")
+            Text("当前使用 \(session.activeModelDisplay) · 对话自动保存在本机")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Theme.tertiary)
             Spacer()
@@ -311,24 +362,44 @@ struct QuickAIWindowView: View {
                 Spacer()
                 copyButton(for: message, label: "复制")
             }
-            Text(message.content)
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.ink)
-                .lineSpacing(3)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if !message.images.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(message.images) { image in
+                            if let nsImage = NSImage(data: image.data) {
+                                Image(nsImage: nsImage)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 112, height: 76)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                                    .help(image.sizeSummary)
+                            }
+                        }
+                    }
+                }
+            }
+            if !message.content.isEmpty {
+                Text(message.content)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.ink)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
-        .padding(12)
-        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .background(Theme.accentFill.opacity(0.65), in: RoundedRectangle(cornerRadius: 10))
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Theme.controlBorder, lineWidth: 0.5)
+                .strokeBorder(Theme.accentBorder.opacity(0.7), lineWidth: 0.5)
         )
     }
 
     private func assistantMessageCard(_ message: QuickAIMessage, isLastAssistant: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Theme.accent)
@@ -338,11 +409,32 @@ struct QuickAIWindowView: View {
                 if message.isStreaming {
                     ProgressView()
                         .controlSize(.mini)
-                    Text("生成中…")
-                        .font(.system(size: 11))
+                    Text("正在生成…")
+                        .font(.system(size: 10.5))
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
+                if !message.content.isEmpty && !message.isStreaming {
+                    copyButton(for: message, label: "复制回答")
+                }
+                if isLastAssistant && session.canRegenerate {
+                    Button {
+                        session.regenerateLast()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10.5))
+                            Text("重试")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .foregroundStyle(Theme.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                    }
+                    .buttonStyle(.plain)
+                    .help("重新生成这条回答")
+                }
             }
 
             if !message.content.isEmpty {
@@ -354,63 +446,28 @@ struct QuickAIWindowView: View {
             }
 
             if let errorMessage = message.errorMessage, !errorMessage.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 12))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Theme.warning)
                         .padding(.top, 1)
                     Text(errorMessage)
                         .font(.system(size: 12))
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Theme.warning)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if isConfigurationError(errorMessage) {
-                        SettingsButton(title: "前往设置", action: onOpenSettings)
-                    }
                 }
-                .padding(10)
-                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(Color.red.opacity(0.24), lineWidth: 0.6)
-                )
-            }
-
-            if !message.isStreaming {
-                HStack(spacing: 8) {
-                    if !message.content.isEmpty {
-                        copyButton(for: message, label: "复制回答")
-                    }
-                    if isLastAssistant && session.canRegenerate {
-                        Button {
-                            session.regenerateLast()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 10.5, weight: .medium))
-                                Text("重新生成")
-                                    .font(.system(size: 11, weight: .medium))
-                            }
-                            .foregroundStyle(Theme.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .strokeBorder(Theme.controlBorder, lineWidth: 0.5)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer()
-                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .background(Theme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
             }
         }
-        .padding(13)
-        .background(Theme.glassCardFill, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .background(ToolTheme.toolbar, in: RoundedRectangle(cornerRadius: 10))
         .overlay(
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Theme.glassCardBorder, lineWidth: 0.6)
+                .strokeBorder(ToolTheme.border, lineWidth: 0.5)
         )
     }
 
@@ -421,7 +478,7 @@ struct QuickAIWindowView: View {
             NSPasteboard.general.setString(message.content, forType: .string)
             copiedMessageID = message.id
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(1.6))
+                try? await Task.sleep(for: .seconds(1.4))
                 if copiedMessageID == message.id {
                     copiedMessageID = nil
                 }
@@ -429,43 +486,67 @@ struct QuickAIWindowView: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 10.5))
                 Text(isCopied ? "已复制" : label)
                     .font(.system(size: 11, weight: .medium))
             }
             .foregroundStyle(isCopied ? Theme.success : Theme.secondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3.5)
-            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(Theme.controlBorder, lineWidth: 0.5)
-            )
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
-    }
-
-    private func isConfigurationError(_ message: String) -> Bool {
-        message.contains("设置") || message.contains("未配置") || message.contains("密钥")
     }
 
     // MARK: - Composer Bar
 
     private var composerBar: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
+            if !session.draftImages.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(session.draftImages) { image in
+                            ZStack(alignment: .topTrailing) {
+                                if let nsImage = NSImage(data: image.data) {
+                                    Image(nsImage: nsImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 68, height: 48)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                                }
+                                Button {
+                                    session.removeDraftImage(id: image.id)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(ToolTheme.ink, ToolTheme.shell)
+                                }
+                                .buttonStyle(.plain)
+                                .offset(x: 5, y: -5)
+                                .help("移除图片")
+                            }
+                            .padding(.top, 5)
+                            .padding(.trailing, 5)
+                        }
+                    }
+                }
+            }
+
             HStack(alignment: .bottom, spacing: 8) {
                 ZStack(alignment: .topLeading) {
                     if session.draftPrompt.isEmpty {
-                        Text("继续提问…（↵ 发送，⇧↵ 换行）")
+                        Text(session.messages.isEmpty ? "输入你的问题…（Enter 发送，Shift+Enter 换行）" : "继续追问…（Enter 发送，Shift+Enter 换行）")
                             .font(.system(size: 13.5))
                             .foregroundStyle(Theme.tertiary)
                             .padding(.horizontal, 9)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 8)
                             .allowsHitTesting(false)
                     }
+
                     QuickAIComposerView(
                         text: $session.draftPrompt,
-                        placeholder: "继续提问…",
+                        placeholder: "输入你的问题…",
                         isDisabled: false,
                         onSubmit: {
                             guard !session.isStreaming else { return }
@@ -478,16 +559,21 @@ struct QuickAIWindowView: View {
                                 onCloseWindow()
                             }
                         },
-                        onNewWindow: onNewWindow
+                        onNewWindow: onNewWindow,
+                        onPasteImage: { pasteboard in
+                            guard let image = ClipboardImageReader.readImage(from: pasteboard) else { return false }
+                            session.attachDraftImage(image)
+                            return true
+                        }
                     )
                     .frame(minHeight: 36, maxHeight: 110)
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(Theme.glassCardFill, in: RoundedRectangle(cornerRadius: 9))
+                .background(ToolTheme.toolbar, in: RoundedRectangle(cornerRadius: 9))
                 .overlay(
                     RoundedRectangle(cornerRadius: 9)
-                        .strokeBorder(Theme.controlBorder, lineWidth: 0.6)
+                        .strokeBorder(ToolTheme.border, lineWidth: 0.6)
                 )
 
                 if session.isStreaming {
@@ -512,7 +598,7 @@ struct QuickAIWindowView: View {
                     .buttonStyle(.plain)
                     .help("停止流式生成（Esc）")
                 } else {
-                    let canSend = !session.draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    let canSend = !session.draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !session.draftImages.isEmpty
                     Button {
                         session.sendDraft()
                     } label: {
@@ -543,12 +629,18 @@ struct QuickAIWindowView: View {
                 composerHint(key: "esc", label: session.isStreaming ? "停止" : "关闭")
                 Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
                 composerHint(key: "⌘N", label: "新窗口")
+                Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
+                Button(action: onToggleSidebar) {
+                    composerHint(key: "⌘\\", label: "历史")
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("\\", modifiers: .command)
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(Theme.footerBase)
+        .background(ToolTheme.shell)
     }
 
     private func composerHint(key: String, label: String) -> some View {

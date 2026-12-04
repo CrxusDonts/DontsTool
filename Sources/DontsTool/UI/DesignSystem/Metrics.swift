@@ -7,7 +7,8 @@ enum Metrics {
     static let minPanelHeight: CGFloat = 160
     static let panelCornerRadius: CGFloat = 14
     static let headerHeight: CGFloat = 52
-    static let attachmentBarHeight: CGFloat = 44
+    static let attachmentBarHeight: CGFloat = 72
+    static let attachmentExpandedHeight: CGFloat = 192
     static let footerHeight: CGFloat = 30
     static let emptyStateHeight: CGFloat = 156
     static let panelHorizontalInset: CGFloat = 14

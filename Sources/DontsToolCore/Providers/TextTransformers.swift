@@ -5,9 +5,19 @@ public enum HashAlgorithm: String, CaseIterable, Sendable {
     case md5
     case sha1
     case sha256
+    case sha512
 
     public var displayName: String {
         rawValue.uppercased()
+    }
+
+    public var formattedLabel: String {
+        switch self {
+        case .md5: "MD5"
+        case .sha1: "SHA-1"
+        case .sha256: "SHA-256"
+        case .sha512: "SHA-512"
+        }
     }
 }
 
@@ -104,6 +114,8 @@ public enum TextTransformers {
             digest = Array(Insecure.SHA1.hash(data: data))
         case .sha256:
             digest = Array(SHA256.hash(data: data))
+        case .sha512:
+            digest = Array(SHA512.hash(data: data))
         }
         return digest.map { String(format: "%02x", $0) }.joined()
     }

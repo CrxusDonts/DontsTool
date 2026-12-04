@@ -83,25 +83,28 @@ targets:
       - path: Resources/NotesEditor
         type: folder
         buildPhase: resources
-      - path: Sources/DontsTool/UI/Tools/ToolTheme.swift
+      - path: Sources/DontsTool/UI/Tools
       - path: Sources/DontsTool/UI/DesignSystem/Theme.swift
       - path: Sources/DontsTool/UI/DesignSystem/Motion.swift
       - path: Sources/DontsTool/UI/DesignSystem/Metrics.swift
       - path: Sources/DontsTool/UI/Components
       - path: Sources/DontsTool/UI/Launcher/LauncherPanelView.swift
       - path: Sources/DontsTool/Shell/SearchField.swift
+      - path: Sources/DontsTool/Shell/EscDismissibleWindow.swift
       - path: Sources/DontsTool/Shell/PanelTransitionDriver.swift
       - path: Sources/DontsTool/Shell/LauncherPanel.swift
       - path: Sources/DontsTool/Shell/LauncherPanelController.swift
       - path: Sources/DontsTool/Shell/ToolTextEditor.swift
+      - path: Sources/DontsTool/Shell/ToolWindowManager.swift
       - path: Sources/DontsTool/UI/Settings/WebsiteShortcuts
       - path: Sources/DontsTool/UI/Settings/SettingsComponents.swift
       - path: Sources/DontsTool/UI/Settings/SearchEnginesSettingsView.swift
       - path: Sources/DontsTool/Shell/Selection
       - path: Sources/DontsTool/Shell/AI
       - path: Sources/DontsTool/UI/AI
+      - path: Sources/DontsTool/Shell/OCR
+      - path: Sources/DontsTool/UI/OCR
       - path: Sources/DontsTool/Shell/Translation
-      - path: Sources/DontsTool/UI/Tools/SelectionTranslationView.swift
     dependencies:
       - target: DontsToolCore
       - package: Sparkle

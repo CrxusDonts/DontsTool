@@ -37,10 +37,12 @@ struct LauncherPanelModelActionsTests {
 
         model.moveActionSelection(by: 1)
         #expect(model.selectedActionIndex == 1)
-        model.moveActionSelection(by: 10)
+        model.moveActionSelection(by: 1)
         #expect(model.selectedActionIndex == 2)
-        model.moveActionSelection(by: -10)
+        model.moveActionSelection(by: 1)
         #expect(model.selectedActionIndex == 0)
+        model.moveActionSelection(by: -1)
+        #expect(model.selectedActionIndex == 2)
 
         model.toggleActionPanel()
         #expect(!model.isActionPanelOpen)

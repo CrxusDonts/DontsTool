@@ -1,12 +1,63 @@
 import Foundation
 
-public enum TimestampUnit: String, CaseIterable, Sendable { case automatic = "自动", seconds = "秒", milliseconds = "毫秒" }
-public struct TimestampResult: Sendable {
+public enum TimestampUnit: String, CaseIterable, Sendable {
+    case automatic = "自动"
+    case seconds = "秒"
+    case milliseconds = "毫秒"
+    case microseconds = "微秒"
+}
+
+public enum DetectedTimestampKind: Equatable, Sendable {
+    case unixSeconds
+    case unixMilliseconds
+    case unixMicroseconds
+    case dateTime
+
+    public var displayName: String {
+        switch self {
+        case .unixSeconds: "秒级时间戳"
+        case .unixMilliseconds: "毫秒时间戳"
+        case .unixMicroseconds: "微秒时间戳"
+        case .dateTime: "日期时间"
+        }
+    }
+
+    public var isUnixTimestamp: Bool {
+        switch self {
+        case .unixSeconds, .unixMilliseconds, .unixMicroseconds: true
+        case .dateTime: false
+        }
+    }
+}
+
+public struct TimestampResult: Equatable, Sendable {
     public let seconds: String
     public let milliseconds: String
+    public let microseconds: String
     public let date: String
+    public let localDateTime: String
+    public let iso8601UTC: String
+    public let rfc2822: String
+    public let weekday: String
+    public let epochSeconds: TimeInterval
+
     public var text: String { "秒：\(seconds)\n毫秒：\(milliseconds)\n日期：\(date)" }
+
+    public var compactLocalDateTime: String {
+        let remainder = milliseconds.suffix(3)
+        if remainder != "000" && milliseconds.count >= 4 {
+            return "\(localDateTime).\(remainder)"
+        }
+        return localDateTime
+    }
 }
+
+public struct DetectedTimestamp: Equatable, Sendable {
+    public let kind: DetectedTimestampKind
+    public let result: TimestampResult
+    public let date: Date
+}
+
 public enum ToolOperations {
     public static let textByteLimit = 2 * 1024 * 1024
     public static func checkSize(_ input: String) throws {
@@ -51,36 +102,177 @@ public enum ToolOperations {
             return value
         }
     }
-    public static func timestamps(_ input: String, unit: TimestampUnit = .automatic, timeZone: TimeZone = .current, now: Date = Date()) throws -> TimestampResult {
+
+    /// 严格识别用户直接输入或粘贴的时间戳 / 日期文本，避免把普通短数字误判为时间戳。
+    public static func detectTimestamp(
+        in input: String,
+        timeZone: TimeZone = .current,
+        now: Date = Date()
+    ) -> DetectedTimestamp? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.utf8.count <= 64 else { return nil }
+
+        // 1) 纯整数 10/13/16 位 Unix 时间戳（允许正负号，避免 1e... / 小数 / 普通短数字）
+        let digits = text.first == "-" || text.first == "+" ? text.dropFirst() : text[...]
+        if !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }) {
+            let count = digits.utf8.count
+            let kind: DetectedTimestampKind
+            let unit: TimestampUnit
+            switch count {
+            case 10:
+                kind = .unixSeconds
+                unit = .seconds
+            case 13:
+                kind = .unixMilliseconds
+                unit = .milliseconds
+            case 16:
+                kind = .unixMicroseconds
+                unit = .microseconds
+            default:
+                return nil
+            }
+            guard let result = try? timestamps(text, unit: unit, timeZone: timeZone, now: now) else { return nil }
+            return DetectedTimestamp(kind: kind, result: result, date: Date(timeIntervalSince1970: result.epochSeconds))
+        }
+
+        // 2) 严格日期时间格式（ISO 8601、yyyy-MM-dd HH:mm:ss(.SSS)、yyyy-MM-dd、yyyy/MM/dd...）
+        guard let parsed = parseStrictDate(text, timeZone: timeZone) else { return nil }
+        let result = buildTimestampResult(for: parsed, timeZone: timeZone)
+        return DetectedTimestamp(kind: .dateTime, result: result, date: parsed)
+    }
+
+    public static func timestamps(
+        _ input: String,
+        unit: TimestampUnit = .automatic,
+        timeZone: TimeZone = .current,
+        now: Date = Date()
+    ) throws -> TimestampResult {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let date: Date
-        if text.isEmpty { date = now }
-        else if let numeric = Double(text), numeric.isFinite {
+        if text.isEmpty {
+            date = now
+        } else if let numeric = Double(text), numeric.isFinite {
             let selected: TimestampUnit
             if unit == .automatic {
                 let digits = text.first == "-" || text.first == "+" ? text.dropFirst() : text[...]
                 let count = digits.utf8.count
-                guard digits.utf8.allSatisfy({ (48...57).contains($0) }), count == 10 || count == 13 else { throw ActionError.invalidInput("请明确选择秒或毫秒；自动识别仅支持 10/13 位时间戳") }
-                selected = count == 10 ? .seconds : .milliseconds
-            } else { selected = unit }
-            let seconds = selected == .milliseconds ? numeric / 1000 : numeric
+                guard digits.utf8.allSatisfy({ (48...57).contains($0) }),
+                      count == 10 || count == 13 || count == 16 else {
+                    throw ActionError.invalidInput("请明确选择单位；自动识别仅支持 10 位秒、13 位毫秒或 16 位微秒时间戳")
+                }
+                selected = count == 10 ? .seconds : (count == 13 ? .milliseconds : .microseconds)
+            } else {
+                selected = unit
+            }
+            let seconds: Double
+            switch selected {
+            case .milliseconds: seconds = numeric / 1_000
+            case .microseconds: seconds = numeric / 1_000_000
+            case .seconds, .automatic: seconds = numeric
+            }
             guard abs(seconds) <= 253402300799 else { throw ActionError.invalidInput("时间超出支持范围") }
             date = Date(timeIntervalSince1970: seconds)
         } else {
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = timeZone
-            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"; formatter.isLenient = false
-            var parsed = strictISODate(text)
-            if parsed == nil, let candidate = formatter.date(from: text), formatter.string(from: candidate) == text { parsed = candidate }
-            guard let parsed else { throw ActionError.invalidInput("日期无效；支持 yyyy-MM-dd HH:mm:ss 或带时区的 ISO 8601") }
+            guard let parsed = parseStrictDate(text, timeZone: timeZone) else {
+                throw ActionError.invalidInput("日期无效；支持 yyyy-MM-dd HH:mm:ss、yyyy-MM-dd 或带时区的 ISO 8601")
+            }
             date = parsed
         }
-        guard date.timeIntervalSince1970.isFinite, abs(date.timeIntervalSince1970) <= 253402300799 else { throw ActionError.invalidInput("时间超出支持范围") }
-        let display = DateFormatter()
-        display.locale = Locale(identifier: "en_US_POSIX"); display.timeZone = timeZone
-        display.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS ZZZZZ"
-        return TimestampResult(seconds: String(Int64(floor(date.timeIntervalSince1970))), milliseconds: String(Int64((date.timeIntervalSince1970 * 1000).rounded())), date: display.string(from: date))
+        guard date.timeIntervalSince1970.isFinite, abs(date.timeIntervalSince1970) <= 253402300799 else {
+            throw ActionError.invalidInput("时间超出支持范围")
+        }
+        return buildTimestampResult(for: date, timeZone: timeZone)
     }
+
+    public static func relativeDescription(from date: Date, relativeTo now: Date = Date()) -> String {
+        let delta = date.timeIntervalSince(now)
+        let absDelta = abs(delta)
+        if absDelta < 10 { return "刚刚" }
+        let suffix = delta < 0 ? "前" : "后"
+        if absDelta < 60 { return "\(Int(absDelta)) 秒\(suffix)" }
+        let minutes = Int(absDelta / 60)
+        if minutes < 60 { return "\(minutes) 分钟\(suffix)" }
+        let hours = Int(absDelta / 3600)
+        if hours < 24 { return "\(hours) 小时\(suffix)" }
+        let days = Int(absDelta / 86_400)
+        if days < 30 { return "\(days) 天\(suffix)" }
+        let months = Int(absDelta / (86_400 * 30))
+        if months < 12 { return "\(months) 个月\(suffix)" }
+        let years = Int(absDelta / (86_400 * 365))
+        return "\(years) 年\(suffix)"
+    }
+
+    private static func buildTimestampResult(for date: Date, timeZone: TimeZone) -> TimestampResult {
+        let epoch = date.timeIntervalSince1970
+        let secondsValue = Int64(floor(epoch))
+        let millisecondsValue = Int64((epoch * 1_000).rounded())
+        let microsecondsValue = Int64((epoch * 1_000_000).rounded())
+
+        let fullDisplay = DateFormatter()
+        fullDisplay.locale = Locale(identifier: "en_US_POSIX")
+        fullDisplay.timeZone = timeZone
+        fullDisplay.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS ZZZZZ"
+
+        let localFormatter = DateFormatter()
+        localFormatter.locale = Locale(identifier: "en_US_POSIX")
+        localFormatter.timeZone = timeZone
+        localFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+
+        let isoFormatter = DateFormatter()
+        isoFormatter.locale = Locale(identifier: "en_US_POSIX")
+        isoFormatter.timeZone = TimeZone(secondsFromGMT: 0)
+        let msPart = abs(millisecondsValue % 1000)
+        isoFormatter.dateFormat = msPart == 0 ? "yyyy-MM-dd'T'HH:mm:ss'Z'" : "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+
+        let rfcFormatter = DateFormatter()
+        rfcFormatter.locale = Locale(identifier: "en_US_POSIX")
+        rfcFormatter.timeZone = timeZone
+        rfcFormatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let weekdayIndex = calendar.component(.weekday, from: date)
+        let weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let weekday = (1...7).contains(weekdayIndex) ? weekdays[weekdayIndex - 1] : ""
+
+        return TimestampResult(
+            seconds: String(secondsValue),
+            milliseconds: String(millisecondsValue),
+            microseconds: String(microsecondsValue),
+            date: fullDisplay.string(from: date),
+            localDateTime: localFormatter.string(from: date),
+            iso8601UTC: isoFormatter.string(from: date),
+            rfc2822: rfcFormatter.string(from: date),
+            weekday: weekday,
+            epochSeconds: epoch
+        )
+    }
+
+    private static func parseStrictDate(_ text: String, timeZone: TimeZone) -> Date? {
+        if let iso = strictISODate(text) { return iso }
+        let formats = [
+            "yyyy-MM-dd HH:mm:ss.SSS",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd",
+            "yyyy/MM/dd HH:mm:ss.SSS",
+            "yyyy/MM/dd HH:mm:ss",
+            "yyyy/MM/dd HH:mm",
+            "yyyy/MM/dd"
+        ]
+        for format in formats {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = timeZone
+            formatter.dateFormat = format
+            formatter.isLenient = false
+            if let candidate = formatter.date(from: text), formatter.string(from: candidate) == text {
+                return candidate
+            }
+        }
+        return nil
+    }
+
     private static func strictISODate(_ text: String) -> Date? {
         // ISO8601DateFormatter normalizes impossible dates and accepts trailing text.
         // Validate the complete calendar representation before asking it to apply the offset.
@@ -102,5 +294,4 @@ public enum ToolOperations {
         iso.formatOptions = text.contains(".") ? [.withInternetDateTime, .withFractionalSeconds] : [.withInternetDateTime]
         return iso.date(from: text)
     }
-
 }

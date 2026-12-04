@@ -50,6 +50,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         panel.delegate = self
         fieldEditor.isFieldEditor = true
         fieldEditor.onPasteContent = { [weak self] text in self?.receiveContent(text) ?? false }
+        fieldEditor.onPasteImage = { [weak self] pasteboard in self?.receiveImage(from: pasteboard) ?? false }
         fieldEditor.onCompositionChange = { [weak self] marked, text in
             guard let self else { return }
             if marked { model.suspendSearchForComposition() }
@@ -148,6 +149,17 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         return true
     }
 
+    private func receiveImage(from pasteboard: NSPasteboard) -> Bool {
+        guard let image = ClipboardImageReader.readImage(from: pasteboard) else { return false }
+        guard model.attachImage(image) else {
+            model.showToast("图片过大（上限 12 MB）")
+            return true
+        }
+        searchField.stringValue = ""
+        searchField.setContentMode(true)
+        return true
+    }
+
     private func clearContent() {
         model.clearContent()
         searchField.setContentMode(false)
@@ -208,6 +220,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
                 self?.clearQuery()
             },
             onClearContent: { [weak self] in self?.clearContent() },
+            onToggleContentPreview: { [weak self] in self?.model.toggleContentPreview() },
             onShowActions: { [weak self] in self?.model.toggleActionPanel() },
             onCopyFilePath: { [weak self] index in _ = self?.copyFilePath(at: index) },
             onOpenUpdate: { [weak self] in
@@ -296,8 +309,13 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             if self.model.isActionPanelOpen {
                 self.model.closeActionPanel()
             } else if self.model.attachedContent != nil {
-                if self.searchField.stringValue.isEmpty { self.clearContent() }
-                else { self.clearQuery() }
+                if !self.searchField.stringValue.isEmpty {
+                    self.clearQuery()
+                } else if self.model.isContentPreviewExpanded {
+                    self.model.collapseContentPreview()
+                } else {
+                    self.clearContent()
+                }
             } else {
                 self.hide()
             }
@@ -312,6 +330,11 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         searchField.onCopyFilePath = { [weak self] in
             guard let self, !self.model.isActionPanelOpen else { return false }
             return self.copyFilePath(at: self.model.selectedIndex)
+        }
+        searchField.onToggleContentPreview = { [weak self] in
+            guard let self, self.model.attachedContent != nil, !self.model.isActionPanelOpen else { return false }
+            self.model.toggleContentPreview()
+            return true
         }
     }
 

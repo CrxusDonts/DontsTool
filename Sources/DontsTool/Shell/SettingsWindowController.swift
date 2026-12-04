@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSWindowController {
     private let navigation = SettingsNavigationState()
+    private var isRecordingHotKey = false
     init(
         updates: AppUpdateController,
         settings: SettingsStore,
@@ -30,7 +31,7 @@ final class SettingsWindowController: NSWindowController {
         prepareBackup: @escaping @MainActor () async -> Void,
         didRestoreBackup: @escaping @MainActor () -> Void
     ) {
-        let window = NSWindow(
+        let window = EscDismissibleWindow(
             contentRect: NSRect(origin: .zero, size: Metrics.settingsSize),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
@@ -40,6 +41,10 @@ final class SettingsWindowController: NSWindowController {
         window.setContentSize(Metrics.settingsSize)
         window.center()
         window.isReleasedWhenClosed = false
+        super.init(window: window)
+        window.shouldAllowEscapeClose = { [weak self] in
+            self?.isRecordingHotKey != true
+        }
         window.contentView = NSHostingView(rootView: SettingsRootView(
             updates: updates,
             settings: settings,
@@ -60,12 +65,14 @@ final class SettingsWindowController: NSWindowController {
             navigation: navigation,
             onRescan: onRescan,
             onReloadPlugins: onReloadPlugins,
-            onHotKeyRecordingChanged: onHotKeyRecordingChanged,
+            onHotKeyRecordingChanged: { [weak self] recording in
+                self?.isRecordingHotKey = recording
+                onHotKeyRecordingChanged(recording)
+            },
             onTryGuideQuery: onTryGuideQuery,
             prepareBackup: prepareBackup,
             didRestoreBackup: didRestoreBackup
         ))
-        super.init(window: window)
     }
 
     @available(*, unavailable)

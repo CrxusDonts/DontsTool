@@ -10,11 +10,13 @@ struct OperationSnapshot: Sendable {
     let input, left, right, mode, count, target: String
     let comparing, urlSafe, form, bare, uppercase, hyphens, utc: Bool
     let unit: TimestampUnit
+    let timeZone: TimeZone
     @MainActor init(session: ToolSession) {
         kind = session.kind; input = session.input; left = session.compareLeft; right = session.compareRight
         mode = session.mode; count = session.uuidCount; target = session.target
         comparing = session.comparing; urlSafe = session.urlSafe; form = session.form; bare = session.bare
         uppercase = session.uppercase; hyphens = session.hyphens; utc = session.utc; unit = session.unit
+        timeZone = session.resolvedTimeZone
     }
     func execute() throws -> OperationOutput {
         try Task.checkCancellation()
@@ -35,7 +37,7 @@ struct OperationSnapshot: Sendable {
             guard let count = Int(count) else { throw ActionError.invalidInput("数量应为 1–1000 的整数") }
             return OperationOutput(text: try ToolOperations.uuids(count: count, uppercase: uppercase, hyphens: hyphens).joined(separator: "\n"))
         case .timestamp:
-            let result = try ToolOperations.timestamps(input, unit: unit, timeZone: utc ? TimeZone(secondsFromGMT: 0)! : .current)
+            let result = try ToolOperations.timestamps(input, unit: unit, timeZone: timeZone)
             return OperationOutput(text: result.text, timestamp: result)
         case .translation: return OperationOutput()
         }

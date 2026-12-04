@@ -4,19 +4,27 @@ import Foundation
 @MainActor
 public final class QuickAISession: ObservableObject, Identifiable {
     public let id: UUID
+    @Published public private(set) var conversationID: UUID
 
     @Published public var title: String
     @Published public var systemPrompt: String?
     @Published public private(set) var messages: [QuickAIMessage] = []
     @Published public var draftPrompt: String = ""
+    @Published public var draftImages: [AIImageAttachment] = []
     @Published public private(set) var isStreaming: Bool = false
     @Published public var isPinned: Bool = false
     @Published public private(set) var lastError: String?
 
     public let consumerID: String?
+    public var onSnapshotChange: (@MainActor (QuickAIConversationRecord) -> Void)?
+
     private let service: any AIChatServicing
+    private var conversationCreatedAt: Date
+    private var hasExplicitCustomTitle: Bool
     private var generation: UInt64 = 0
     private var streamTask: Task<Void, Never>?
+
+    private static let genericTitles: Set<String> = ["", "AI 快问", "AI 对话", "新对话"]
 
     public init(
         id: UUID = UUID(),
@@ -26,10 +34,13 @@ public final class QuickAISession: ObservableObject, Identifiable {
         service: any AIChatServicing
     ) {
         self.id = id
+        self.conversationID = id
         self.title = title
         self.systemPrompt = systemPrompt
         self.consumerID = consumerID
         self.service = service
+        self.conversationCreatedAt = Date()
+        self.hasExplicitCustomTitle = !Self.genericTitles.contains(title.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     public var isConfigured: Bool {
@@ -60,44 +71,67 @@ public final class QuickAISession: ObservableObject, Identifiable {
         stopStreaming()
         if let reqTitle = request.title?.trimmingCharacters(in: .whitespacesAndNewlines), !reqTitle.isEmpty {
             title = reqTitle
+            hasExplicitCustomTitle = !Self.genericTitles.contains(reqTitle)
         }
         if let reqSystem = request.systemPrompt {
             let trimmedSystem = reqSystem.trimmingCharacters(in: .whitespacesAndNewlines)
             systemPrompt = trimmedSystem.isEmpty ? nil : trimmedSystem
         }
         let trimmedPrompt = request.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedPrompt.isEmpty {
+        if trimmedPrompt.isEmpty && request.images.isEmpty {
             draftPrompt = ""
+            draftImages = []
             return
         }
         if request.autoSend {
             draftPrompt = ""
-            send(trimmedPrompt)
+            draftImages = []
+            send(trimmedPrompt, images: request.images)
         } else {
             draftPrompt = trimmedPrompt
+            draftImages = request.images
         }
     }
 
-    public func send(_ text: String) {
+    public func send(_ text: String, images: [AIImageAttachment] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty || !images.isEmpty else { return }
 
         stopStreaming()
         lastError = nil
 
-        messages.append(QuickAIMessage(role: .user, content: trimmed))
+        if messages.isEmpty, !hasExplicitCustomTitle {
+            title = QuickAIConversationRecord.derivedTitle(
+                from: trimmed.isEmpty ? "图片提问" : trimmed
+            )
+        }
+
+        messages.append(QuickAIMessage(role: .user, content: trimmed, images: images))
+        notifySnapshotChange()
         let history = buildRequestMessages()
         startStreamingResponse(history: history)
     }
 
     public func sendDraft() {
         let trimmed = draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        let images = draftImages
+        guard !trimmed.isEmpty || !images.isEmpty else { return }
         draftPrompt = ""
-        send(trimmed)
+        draftImages = []
+        send(trimmed, images: images)
+    }
+
+    public func attachDraftImage(_ image: AIImageAttachment) {
+        guard draftImages.count < 4 else { return }
+        draftImages.append(image)
+    }
+
+    public func removeDraftImage(id: UUID) {
+        draftImages.removeAll { $0.id == id }
     }
 
     public func stopStreaming() {
+        let wasStreaming = isStreaming
         generation &+= 1
         streamTask?.cancel()
         streamTask = nil
@@ -106,6 +140,9 @@ public final class QuickAISession: ObservableObject, Identifiable {
         }
         for index in messages.indices where messages[index].isStreaming {
             messages[index].isStreaming = false
+        }
+        if wasStreaming {
+            notifySnapshotChange()
         }
     }
 
@@ -122,11 +159,45 @@ public final class QuickAISession: ObservableObject, Identifiable {
         startStreamingResponse(history: history)
     }
 
-    public func resetConversation() {
+    public func startNewConversation(title: String = "AI 快问") {
         stopStreaming()
+        conversationID = UUID()
+        conversationCreatedAt = Date()
+        self.title = title
+        hasExplicitCustomTitle = !Self.genericTitles.contains(title.trimmingCharacters(in: .whitespacesAndNewlines))
         messages = []
         draftPrompt = ""
+        draftImages = []
         lastError = nil
+    }
+
+    public func loadConversation(_ record: QuickAIConversationRecord) {
+        stopStreaming()
+        conversationID = record.id
+        conversationCreatedAt = record.createdAt
+        title = record.title
+        hasExplicitCustomTitle = true
+        systemPrompt = record.systemPrompt
+        messages = record.messages.map { message in
+            var copy = message
+            copy.isStreaming = false
+            return copy
+        }
+        draftPrompt = ""
+        draftImages = []
+        lastError = messages.last?.errorMessage
+    }
+
+    public func renameTitle(_ newTitle: String) {
+        let trimmed = String(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        guard !trimmed.isEmpty else { return }
+        title = trimmed
+        hasExplicitCustomTitle = true
+        notifySnapshotChange()
+    }
+
+    public func resetConversation() {
+        startNewConversation(title: "AI 快问")
     }
 
     public func waitForCurrentStream() async {
@@ -135,11 +206,25 @@ public final class QuickAISession: ObservableObject, Identifiable {
 
     // MARK: - Private
 
+    private func notifySnapshotChange() {
+        guard !messages.isEmpty else { return }
+        let record = QuickAIConversationRecord(
+            id: conversationID,
+            title: title.isEmpty ? "AI 快问" : title,
+            systemPrompt: systemPrompt,
+            consumerID: consumerID,
+            messages: messages,
+            createdAt: conversationCreatedAt,
+            updatedAt: Date()
+        )
+        onSnapshotChange?(record)
+    }
+
     private func buildRequestMessages() -> [AIChatMessage] {
         messages.compactMap { message in
             let trimmed = message.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            return AIChatMessage(role: message.role, content: message.content)
+            guard !trimmed.isEmpty || !message.images.isEmpty else { return nil }
+            return AIChatMessage(role: message.role, content: message.content, images: message.images)
         }
     }
 
@@ -179,6 +264,7 @@ public final class QuickAISession: ObservableObject, Identifiable {
                         self.lastError = emptyMessage
                     }
                 }
+                self.notifySnapshotChange()
             } catch is CancellationError {
                 guard self.generation == activeGeneration else { return }
                 self.isStreaming = false
@@ -186,6 +272,7 @@ public final class QuickAISession: ObservableObject, Identifiable {
                 if let index = self.messages.firstIndex(where: { $0.id == assistantID }) {
                     self.messages[index].isStreaming = false
                 }
+                self.notifySnapshotChange()
             } catch {
                 guard self.generation == activeGeneration else { return }
                 let errorMessage = error.localizedDescription
@@ -196,6 +283,7 @@ public final class QuickAISession: ObservableObject, Identifiable {
                     self.messages[index].isStreaming = false
                     self.messages[index].errorMessage = errorMessage
                 }
+                self.notifySnapshotChange()
                 Log.ai.error("Quick AI 流式回答失败：\(errorMessage, privacy: .public)")
             }
         }

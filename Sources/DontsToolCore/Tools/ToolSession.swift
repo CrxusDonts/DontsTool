@@ -17,7 +17,29 @@ public final class ToolSession: ObservableObject {
     @Published public var hyphens = true { didSet { if hyphens != oldValue { invalidate() } } }
     @Published public var uuidCount = "1" { didSet { if uuidCount != oldValue { invalidate() } } }
     @Published public var unit = TimestampUnit.automatic { didSet { if unit != oldValue { invalidate() } } }
-    @Published public var utc = false { didSet { if utc != oldValue { invalidate() } } }
+    @Published public var utc = false {
+        didSet {
+            if utc != oldValue {
+                if utc { timeZoneIdentifier = "UTC" }
+                else if timeZoneIdentifier == "UTC" { timeZoneIdentifier = "" }
+                invalidate()
+            }
+        }
+    }
+    @Published public var timeZoneIdentifier = "" {
+        didSet {
+            if timeZoneIdentifier != oldValue {
+                let nextUTC = timeZoneIdentifier == "UTC"
+                if utc != nextUTC { utc = nextUTC }
+                invalidate()
+            }
+        }
+    }
+    public var resolvedTimeZone: TimeZone {
+        if utc { return TimeZone(secondsFromGMT: 0)! }
+        if !timeZoneIdentifier.isEmpty, let tz = TimeZone(identifier: timeZoneIdentifier) { return tz }
+        return .current
+    }
     @Published public var target = "zh-Hans" { didSet { if target != oldValue { invalidate() } } }
     @Published public private(set) var output = ""
     @Published public private(set) var comparison: JSONComparison?
@@ -70,6 +92,7 @@ public final class ToolSession: ObservableObject {
         copy.uuidCount = uuidCount
         copy.unit = unit
         copy.utc = utc
+        copy.timeZoneIdentifier = timeZoneIdentifier
         copy.target = target
         return copy
     }

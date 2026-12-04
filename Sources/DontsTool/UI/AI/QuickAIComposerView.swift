@@ -6,9 +6,20 @@ final class QuickAIComposerTextView: NSTextView {
     var onSubmit: (() -> Void)?
     var onEscape: (() -> Void)?
     var onNewWindow: (() -> Void)?
+    var onPasteImage: ((NSPasteboard) -> Bool)?
 
     var isComposing: Bool {
         hasMarkedText()
+    }
+
+    override func paste(_ sender: Any?) {
+        if onPasteImage?(.general) == true { return }
+        super.paste(sender)
+    }
+
+    override func pasteAsPlainText(_ sender: Any?) {
+        if onPasteImage?(.general) == true { return }
+        super.pasteAsPlainText(sender)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -53,6 +64,7 @@ struct QuickAIComposerView: NSViewRepresentable {
     let onSubmit: () -> Void
     let onEscape: () -> Void
     let onNewWindow: () -> Void
+    var onPasteImage: ((NSPasteboard) -> Bool)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -94,6 +106,9 @@ struct QuickAIComposerView: NSViewRepresentable {
         }
         textView.onNewWindow = { [weak coordinator = context.coordinator] in
             coordinator?.handleNewWindow()
+        }
+        textView.onPasteImage = { [weak coordinator = context.coordinator] pasteboard in
+            coordinator?.parent.onPasteImage?(pasteboard) == true
         }
 
         scrollView.documentView = textView

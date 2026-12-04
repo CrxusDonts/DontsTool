@@ -214,7 +214,9 @@ public final class RemoteAIChatService: AIChatServicing {
         guard let apiKey = settings.apiKey(for: resolved, secrets: secrets), !apiKey.isEmpty else {
             throw AIChatError.notConfigured
         }
-        let hasContent = messages.contains { !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let hasContent = messages.contains {
+            !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !$0.images.isEmpty
+        }
         guard hasContent else {
             throw AIChatError.emptyInput
         }
@@ -253,6 +255,7 @@ public final class RemoteAIChatService: AIChatServicing {
         let normalizedSystem = systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines)
         let effectiveSystem = (normalizedSystem?.isEmpty == false) ? normalizedSystem : nil
 
+        let hasAnyImage = messages.contains { !$0.images.isEmpty }
         let bodyObject: [String: Any]
         switch config.format {
         case .openAIResponses:
@@ -261,11 +264,31 @@ public final class RemoteAIChatService: AIChatServicing {
             if let effectiveSystem {
                 body["instructions"] = effectiveSystem
             }
-            if messages.count == 1, messages[0].role == .user {
+            if !hasAnyImage, messages.count == 1, messages[0].role == .user {
                 body["input"] = messages[0].content
-            } else {
+            } else if !hasAnyImage {
                 body["input"] = messages.map { message in
                     ["role": message.role.rawValue, "content": message.content]
+                }
+            } else {
+                body["input"] = messages.map { message -> [String: Any] in
+                    if message.images.isEmpty {
+                        return ["role": message.role.rawValue, "content": message.content]
+                    }
+                    var parts: [[String: Any]] = []
+                    if !message.content.isEmpty {
+                        parts.append([
+                            "type": message.role == .assistant ? "output_text" : "input_text",
+                            "text": message.content
+                        ])
+                    }
+                    for image in message.images {
+                        parts.append([
+                            "type": "input_image",
+                            "image_url": image.dataURL
+                        ])
+                    }
+                    return ["role": message.role.rawValue, "content": parts]
                 }
             }
             if stream {
@@ -277,11 +300,23 @@ public final class RemoteAIChatService: AIChatServicing {
             // Gemini 鉴权严格走 HTTP Header，禁止拼入 URL Query。
             request.setValue(config.apiKey, forHTTPHeaderField: "x-goog-api-key")
             var body: [String: Any] = [
-                "contents": messages.map { message in
-                    [
+                "contents": messages.map { message -> [String: Any] in
+                    var parts: [[String: Any]] = []
+                    if !message.content.isEmpty {
+                        parts.append(["text": message.content])
+                    }
+                    for image in message.images {
+                        parts.append([
+                            "inlineData": [
+                                "mimeType": image.mimeType,
+                                "data": image.data.base64EncodedString()
+                            ]
+                        ])
+                    }
+                    return [
                         "role": message.role == .assistant ? "model" : "user",
-                        "parts": [["text": message.content]]
-                    ] as [String: Any]
+                        "parts": parts
+                    ]
                 }
             ]
             if let effectiveSystem {
@@ -293,12 +328,26 @@ public final class RemoteAIChatService: AIChatServicing {
 
         case .openAIChatCompletions:
             request.setValue("Bearer \(config.apiKey)", forHTTPHeaderField: "Authorization")
-            var chatMessages: [[String: String]] = []
+            var chatMessages: [[String: Any]] = []
             if let effectiveSystem {
                 chatMessages.append(["role": "system", "content": effectiveSystem])
             }
             for message in messages {
-                chatMessages.append(["role": message.role.rawValue, "content": message.content])
+                if message.images.isEmpty {
+                    chatMessages.append(["role": message.role.rawValue, "content": message.content])
+                } else {
+                    var parts: [[String: Any]] = []
+                    if !message.content.isEmpty {
+                        parts.append(["type": "text", "text": message.content])
+                    }
+                    for image in message.images {
+                        parts.append([
+                            "type": "image_url",
+                            "image_url": ["url": image.dataURL]
+                        ])
+                    }
+                    chatMessages.append(["role": message.role.rawValue, "content": parts])
+                }
             }
             var body: [String: Any] = [
                 "model": config.model,

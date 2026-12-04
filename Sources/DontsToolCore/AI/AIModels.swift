@@ -59,6 +59,7 @@ public enum AIUsagePurpose: String, CaseIterable, Identifiable, Codable, Sendabl
 public enum AIConsumerID {
     public static let translation = "builtin.translation"
     public static let legacyQuickAIPlugin = "plugin.com.donts.quick-ai"
+    public static let ocrPlugin = "plugin.com.donts.ocr"
 
     public static func plugin(_ pluginID: String) -> String {
         "plugin.\(pluginID.trimmingCharacters(in: .whitespacesAndNewlines))"
@@ -184,13 +185,61 @@ public enum AIChatRole: String, Codable, Equatable, Sendable {
     case assistant
 }
 
+public struct AIImageAttachment: Identifiable, Codable, Equatable, Sendable {
+    public static let maxByteLimit = 12 * 1024 * 1024
+
+    public let id: UUID
+    public let mimeType: String
+    public let data: Data
+    public let pixelWidth: Int
+    public let pixelHeight: Int
+
+    public init(
+        id: UUID = UUID(),
+        mimeType: String = "image/png",
+        data: Data,
+        pixelWidth: Int = 0,
+        pixelHeight: Int = 0
+    ) {
+        self.id = id
+        self.mimeType = mimeType
+        self.data = data
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+    }
+
+    public var dataURL: String {
+        "data:\(mimeType);base64,\(data.base64EncodedString())"
+    }
+
+    public var formattedByteSize: String {
+        let bytes = data.count
+        if bytes >= 1024 * 1024 {
+            return String(format: "%.1f MB", Double(bytes) / (1024 * 1024))
+        }
+        if bytes >= 1024 {
+            return "\(max(1, bytes / 1024)) KB"
+        }
+        return "\(bytes) B"
+    }
+
+    public var sizeSummary: String {
+        if pixelWidth > 0 && pixelHeight > 0 {
+            return "\(pixelWidth) × \(pixelHeight) · \(formattedByteSize)"
+        }
+        return formattedByteSize
+    }
+}
+
 public struct AIChatMessage: Codable, Equatable, Sendable {
     public let role: AIChatRole
     public let content: String
+    public let images: [AIImageAttachment]
 
-    public init(role: AIChatRole, content: String) {
+    public init(role: AIChatRole, content: String, images: [AIImageAttachment] = []) {
         self.role = role
         self.content = content
+        self.images = images
     }
 }
 
@@ -200,34 +249,48 @@ public struct QuickAIRequest: Equatable, Sendable {
     public let systemPrompt: String?
     public let autoSend: Bool
     public let consumerID: String?
+    public let images: [AIImageAttachment]
 
     public init(
         title: String? = nil,
         prompt: String,
         systemPrompt: String? = nil,
         autoSend: Bool = true,
-        consumerID: String? = nil
+        consumerID: String? = nil,
+        images: [AIImageAttachment] = []
     ) {
         self.title = title
         self.prompt = prompt
         self.systemPrompt = systemPrompt
         self.autoSend = autoSend
         self.consumerID = consumerID
+        self.images = images
     }
 }
 
-public struct QuickAIMessage: Identifiable, Equatable, Sendable {
+public struct QuickAIMessage: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public let role: AIChatRole
     public var content: String
+    public var images: [AIImageAttachment]
     public var isStreaming: Bool
     public var errorMessage: String?
     public let createdAt: Date
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case role
+        case content
+        case images
+        case errorMessage
+        case createdAt
+    }
 
     public init(
         id: UUID = UUID(),
         role: AIChatRole,
         content: String,
+        images: [AIImageAttachment] = [],
         isStreaming: Bool = false,
         errorMessage: String? = nil,
         createdAt: Date = Date()
@@ -235,9 +298,33 @@ public struct QuickAIMessage: Identifiable, Equatable, Sendable {
         self.id = id
         self.role = role
         self.content = content
+        self.images = images
         self.isStreaming = isStreaming
         self.errorMessage = errorMessage
         self.createdAt = createdAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.role = try container.decode(AIChatRole.self, forKey: .role)
+        self.content = try container.decode(String.self, forKey: .content)
+        self.images = try container.decodeIfPresent([AIImageAttachment].self, forKey: .images) ?? []
+        self.errorMessage = try container.decodeIfPresent(String.self, forKey: .errorMessage)
+        self.createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        self.isStreaming = false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(role, forKey: .role)
+        try container.encode(content, forKey: .content)
+        if !images.isEmpty {
+            try container.encode(images, forKey: .images)
+        }
+        try container.encodeIfPresent(errorMessage, forKey: .errorMessage)
+        try container.encode(createdAt, forKey: .createdAt)
     }
 }
 

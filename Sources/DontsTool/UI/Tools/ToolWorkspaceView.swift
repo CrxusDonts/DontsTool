@@ -18,9 +18,31 @@ struct ToolWorkspaceView: View {
     init(document: ToolDocument, documents: ToolDocumentStore, draftEditor: ToolDraftEditor, onOpenSettings: @escaping () -> Void) {
         self.document = document
         self.documents = documents
-        self.session = document.session
+        let session = document.session
+        self.session = session
         self.draftEditor = draftEditor
         self.onOpenSettings = onOpenSettings
+
+        // 中小文本在首帧直接同步计算，避免从启动器预填打开时出现一帧空白闪烁。
+        if session.kind == .json, session.input.utf8.count <= 8_192 {
+            _jsonAnalysis = State(initialValue: JSONInspector.analyze(session.input))
+        } else if (session.kind == .base64 || session.kind == .url), !session.input.isEmpty, session.input.utf8.count <= 8_192 {
+            do {
+                let output = session.kind == .base64
+                    ? try ToolOperations.base64(session.input, decode: session.mode == "decode", urlSafe: session.urlSafe)
+                    : try ToolOperations.url(session.input, decode: session.mode == "decode", form: session.form)
+                _codecLiveOutput = State(initialValue: output)
+            } catch {
+                _codecLiveError = State(initialValue: error.localizedDescription)
+            }
+        } else if session.kind == .hash, !session.input.isEmpty, session.input.utf8.count <= 8_192 {
+            var map: [HashAlgorithm: String] = [:]
+            for algorithm in HashAlgorithm.allCases {
+                let digest = TextTransformers.hash(session.input, algorithm: algorithm)
+                map[algorithm] = session.uppercase ? digest.uppercased() : digest
+            }
+            _hashDigests = State(initialValue: map)
+        }
     }
 
     @State private var renaming = false
@@ -43,18 +65,34 @@ struct ToolWorkspaceView: View {
     @State var diffFilter: JSONDifference.Kind? = nil
     @State var codeEditorFocused = false
 
+    // Base64 / URL / Hash 实时计算状态
+    @State var codecLiveOutput = ""
+    @State var codecLiveError: String?
+    @State var hashDigests: [HashAlgorithm: String] = [:]
+
     var filteredDifferences: [JSONDifference] {
         guard let comparison = session.comparison else { return [] }
         guard let diffFilter else { return comparison.differences }
         return comparison.differences.filter { $0.kind == diffFilter }
     }
 
+    private var codecLiveTrigger: String {
+        "\(session.mode)|\(session.urlSafe)|\(session.form)|\(session.input.utf8.count)|\(session.input.hashValue)"
+    }
+
+    private var hashLiveTrigger: String {
+        "\(session.uppercase)|\(session.input.utf8.count)|\(session.input.hashValue)"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            documentBar
+            unifiedHeaderBar
             ToolTheme.border.frame(height: 0.5)
-            optionsBar
-            ToolTheme.border.frame(height: 0.5)
+
+            if session.kind == .json {
+                jsonOptionsBar
+                ToolTheme.border.frame(height: 0.5)
+            }
 
             if session.pendingRequest != nil {
                 HStack(spacing: 10) {
@@ -69,7 +107,7 @@ struct ToolWorkspaceView: View {
                 ToolTheme.border.frame(height: 0.5)
             }
 
-            if let error = session.errorMessage {
+            if let error = session.errorMessage, session.kind != .timestamp {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                     Text(error).font(.system(size: 12)).textSelection(.enabled)
@@ -85,20 +123,30 @@ struct ToolWorkspaceView: View {
 
             Group {
                 switch session.kind {
-                case .json: jsonBody
-                case .uuid: uuidBody
-                case .base64, .url: textEditorBody
-                case .hash, .timestamp: compactUtilityBody
-                case .translation: translationBody
+                case .json:
+                    jsonBody
+                case .timestamp:
+                    ToolTimestampStudioView(session: session, draftEditor: draftEditor) { value, label in
+                        copy(value, label: label)
+                    }
+                case .base64, .url:
+                    codecStudioBody
+                case .hash:
+                    hashStudioBody
+                case .uuid:
+                    uuidBody
+                case .translation:
+                    translationBody
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(6)
+            .padding(session.kind == .timestamp ? 0 : 6)
             .background(ToolTheme.workspace)
 
             ToolTheme.border.frame(height: 0.5)
             statusBar
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(ToolTheme.workspace)
         .foregroundStyle(ToolTheme.ink)
         .tint(ToolTheme.accent)
@@ -161,67 +209,415 @@ struct ToolWorkspaceView: View {
             guard !Task.isCancelled else { return }
             rightAnalysis = result
         }
-    }
-
-    private var documentBar: some View {
-        HStack(spacing: 10) {
-            if session.kind == .json {
-                jsonTopStatusPill
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Picker("工作模式", selection: $jsonViewMode) {
-                    Text("代码").tag(JSONViewMode.code)
-                    Text("树形").tag(JSONViewMode.tree)
-                    Text("对比").tag(JSONViewMode.compare)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 196)
-
-                HStack(spacing: 6) {
-                    if jsonViewMode == .code {
-                        ToolQuietButton(
-                            title: "大纲",
-                            systemImage: "sidebar.right",
-                            active: showJSONOutline
-                        ) {
-                            showJSONOutline.toggle()
-                        }
-                        .help("显示或隐藏右侧结构树大纲")
+        .task(id: codecLiveTrigger) {
+            guard session.kind == .base64 || session.kind == .url else { return }
+            let input = session.input
+            let kind = session.kind
+            let decode = session.mode == "decode"
+            let urlSafe = session.urlSafe
+            let form = session.form
+            if input.isEmpty {
+                codecLiveOutput = ""
+                codecLiveError = nil
+                return
+            }
+            if input.utf8.count > 8_192 {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard !Task.isCancelled else { return }
+            let computed: Result<String, Error> = await Task.detached(priority: .userInitiated) {
+                Result {
+                    if kind == .base64 {
+                        return try ToolOperations.base64(input, decode: decode, urlSafe: urlSafe)
+                    } else {
+                        return try ToolOperations.url(input, decode: decode, form: form)
                     }
-                    topBarWindowButtons
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            } else {
-                Text(session.kind.summary)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(ToolTheme.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                topBarWindowButtons
+            }.value
+            guard !Task.isCancelled else { return }
+            switch computed {
+            case .success(let output):
+                codecLiveOutput = output
+                codecLiveError = nil
+            case .failure(let error):
+                codecLiveOutput = ""
+                codecLiveError = error.localizedDescription
             }
         }
-        .padding(.horizontal, 14)
-        .frame(height: session.kind == .json ? 40 : 36)
+        .task(id: hashLiveTrigger) {
+            guard session.kind == .hash else { return }
+            let input = session.input
+            let upper = session.uppercase
+            if input.utf8.count > 8_192 {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard !Task.isCancelled else { return }
+            let computed = await Task.detached(priority: .userInitiated) { () -> [HashAlgorithm: String] in
+                guard !input.isEmpty else { return [:] }
+                var map: [HashAlgorithm: String] = [:]
+                for algorithm in HashAlgorithm.allCases {
+                    let digest = TextTransformers.hash(input, algorithm: algorithm)
+                    map[algorithm] = upper ? digest.uppercased() : digest
+                }
+                return map
+            }.value
+            guard !Task.isCancelled else { return }
+            hashDigests = computed
+        }
+    }
+
+    // MARK: - Unified 40pt Traffic-Light-Aligned Header Bar (便笺同款融合顶栏)
+
+    private var unifiedHeaderBar: some View {
+        HStack(spacing: 10) {
+            Color.clear.frame(width: 68, height: 1)
+
+            switch session.kind {
+            case .json:
+                jsonUnifiedHeaderContent
+            case .timestamp:
+                timestampUnifiedHeaderContent
+            case .base64, .url:
+                codecUnifiedHeaderContent
+            case .hash:
+                hashUnifiedHeaderContent
+            case .uuid:
+                uuidUnifiedHeaderContent
+            case .translation:
+                translationUnifiedHeaderContent
+            }
+        }
+        .padding(.trailing, 12)
+        .frame(height: 40)
         .background(ToolTheme.shell)
     }
 
     @ViewBuilder
-    private var topBarWindowButtons: some View {
-        ToolQuietButton(
-            title: document.isPinned ? "已置顶" : "置顶",
-            systemImage: document.isPinned ? "pin.fill" : "pin",
-            active: document.isPinned
-        ) {
-            document.isPinned.toggle()
+    private var jsonUnifiedHeaderContent: some View {
+        HStack(spacing: 8) {
+            Text(document.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ToolTheme.ink)
+                .lineLimit(1)
+            jsonTopStatusPill
         }
-        .help(document.isPinned ? "取消窗口置顶" : "保持在其他普通窗口前面")
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        Picker("工作模式", selection: $jsonViewMode) {
+            Text("代码").tag(JSONViewMode.code)
+            Text("树形").tag(JSONViewMode.tree)
+            Text("对比").tag(JSONViewMode.compare)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .frame(width: 184)
+
+        HStack(spacing: 4) {
+            if jsonViewMode == .code {
+                ToolQuietButton(
+                    title: "大纲",
+                    systemImage: "sidebar.right",
+                    active: showJSONOutline
+                ) {
+                    showJSONOutline.toggle()
+                }
+                .help("显示或隐藏右侧结构树大纲")
+            }
+            topBarWindowIcons
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder
+    private var timestampUnifiedHeaderContent: some View {
+        Text(document.title == "未命名 时间戳转换" || document.title.hasPrefix("未命名") ? "时间戳转换" : document.title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(ToolTheme.ink)
+            .lineLimit(1)
+
+        Picker("输入单位", selection: $session.unit) {
+            ForEach(TimestampUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .frame(width: 186)
+
+        Spacer(minLength: 8)
+
+        Menu {
+            Button {
+                session.utc = false
+                session.timeZoneIdentifier = ""
+            } label: {
+                timezoneMenuLabel("当前本地时区 (\(TimeZone.current.identifier))", selected: !session.utc && session.timeZoneIdentifier.isEmpty)
+            }
+            Button {
+                session.utc = true
+                session.timeZoneIdentifier = "UTC"
+            } label: {
+                timezoneMenuLabel("UTC (GMT+0)", selected: session.utc || session.timeZoneIdentifier == "UTC")
+            }
+            Divider()
+            ForEach(Self.commonTimeZones, id: \.identifier) { preset in
+                Button {
+                    session.utc = false
+                    session.timeZoneIdentifier = preset.identifier
+                } label: {
+                    timezoneMenuLabel(preset.label, selected: !session.utc && session.timeZoneIdentifier == preset.identifier)
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(ToolTimestampStudioView.timeZoneTitle(for: session.resolvedTimeZone))
+                    .font(.system(size: 11.5, weight: .medium))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(ToolTheme.secondary)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .tint(ToolTheme.secondary)
+        .fixedSize()
+        .help("切换目标展示与解析时区")
+
+        topBarWindowIcons
+    }
+
+    @ViewBuilder
+    private var codecUnifiedHeaderContent: some View {
+        Text(session.kind.title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(ToolTheme.ink)
+            .lineLimit(1)
+
+        Spacer(minLength: 8)
+
+        HStack(spacing: 8) {
+            Picker("方向", selection: $session.mode) {
+                Text("编码").tag("encode")
+                Text("解码").tag("decode")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(width: 112)
+
+            if session.kind == .base64 {
+                headerTogglePill("URL-Safe", isOn: $session.urlSafe)
+            } else {
+                headerTogglePill("表单模式 (+)", isOn: $session.form)
+            }
+        }
+
+        Spacer(minLength: 8)
+
+        HStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(codecLiveError == nil ? Theme.success : Theme.warning)
+                    .frame(width: 5.5, height: 5.5)
+                Text("实时转换")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(ToolTheme.secondary)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Theme.controlFill, in: Capsule())
+
+            ToolQuietButton(
+                title: "互换",
+                systemImage: "arrow.left.arrow.right",
+                disabled: codecLiveError != nil || codecLiveOutput.isEmpty
+            ) {
+                let nextMode = session.mode == "decode" ? "encode" : "decode"
+                draftEditor.replaceInput(codecLiveOutput, mode: nextMode, actionName: "互换输入输出")
+            }
+            .help("将输出结果送回左侧并切换编码/解码方向")
+
+            topBarWindowIcons
+        }
+    }
+
+    @ViewBuilder
+    private var hashUnifiedHeaderContent: some View {
+        Text(session.kind.title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(ToolTheme.ink)
+            .lineLimit(1)
+
+        Text("MD5 · SHA-1 · SHA-256 · SHA-512")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.tertiary)
+            .lineLimit(1)
+
+        Spacer(minLength: 8)
+
+        headerTogglePill("大写", isOn: $session.uppercase)
+        topBarWindowIcons
+    }
+
+    @ViewBuilder
+    private var uuidUnifiedHeaderContent: some View {
+        Text(session.kind.title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(ToolTheme.ink)
+            .lineLimit(1)
+
+        Spacer(minLength: 8)
+
+        HStack(spacing: 6) {
+            Text("数量")
+                .font(.system(size: 11.5))
+                .foregroundStyle(ToolTheme.secondary)
+            TextField("1–1000", text: $session.uuidCount)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .frame(width: 44, height: 24)
+                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                .onSubmit { draftEditor.run() }
+                .accessibilityLabel("UUID 数量")
+
+            headerTogglePill("大写", isOn: Binding(
+                get: { session.uppercase },
+                set: { session.uppercase = $0; draftEditor.run() }
+            ))
+            headerTogglePill("连字符", isOn: Binding(
+                get: { session.hyphens },
+                set: { session.hyphens = $0; draftEditor.run() }
+            ))
+        }
+
+        Spacer(minLength: 8)
+
+        ToolQuietButton(title: "复制全部", systemImage: "doc.on.doc", disabled: !session.canCopy) {
+            copy(session.output)
+        }
+        Button("重新生成") { draftEditor.run() }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.return, modifiers: .command)
+
+        topBarWindowIcons
+    }
+
+    @ViewBuilder
+    private var translationUnifiedHeaderContent: some View {
+        Text(session.kind.title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(ToolTheme.ink)
+            .lineLimit(1)
+
+        Picker("译为", selection: $session.target) {
+            Text("简体中文").tag("zh-Hans")
+            Text("繁體中文").tag("zh-Hant")
+            Text("English").tag("en")
+            Text("日本語").tag("ja")
+            Text("한국어").tag("ko")
+            Text("Français").tag("fr")
+            Text("Deutsch").tag("de")
+            if !["zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de"].contains(session.target) {
+                Text(session.target).tag(session.target)
+            }
+        }
+        .labelsHidden()
+        .controlSize(.small)
+        .frame(width: 112)
+
+        Spacer(minLength: 8)
+
+        ToolQuietButton(title: "模型服务", systemImage: "slider.horizontal.3", action: onOpenSettings)
+        ToolQuietButton(title: "网页翻译", systemImage: "globe") { openWebTranslation() }
+
+        if session.isRunning {
+            ProgressView().controlSize(.small)
+            Button("取消") { session.cancel() }.controlSize(.small)
+        } else {
+            Button("翻译") { draftEditor.run() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .keyboardShortcut(.return, modifiers: .command)
+        }
+
+        topBarWindowIcons
+    }
+
+    private func headerTogglePill(_ title: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(isOn.wrappedValue ? ToolTheme.accent : Theme.tertiary.opacity(0.6))
+                    .frame(width: 5.5, height: 5.5)
+                Text(title)
+                    .font(.system(size: 11.5, weight: isOn.wrappedValue ? .semibold : .medium))
+            }
+            .foregroundStyle(isOn.wrappedValue ? ToolTheme.accent : ToolTheme.secondary)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .background(isOn.wrappedValue ? Theme.accentFill : Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isOn.wrappedValue ? Theme.accentBorder : ToolTheme.border, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func timezoneMenuLabel(_ title: String, selected: Bool) -> some View {
+        if selected {
+            Label(title, systemImage: "checkmark")
+        } else {
+            Text(title)
+        }
+    }
+
+    private static let commonTimeZones: [(identifier: String, label: String)] = [
+        ("Asia/Shanghai", "北京 / 上海 (Asia/Shanghai)"),
+        ("Asia/Tokyo", "东京 (Asia/Tokyo)"),
+        ("Asia/Singapore", "新加坡 (Asia/Singapore)"),
+        ("Europe/London", "伦敦 (Europe/London)"),
+        ("America/New_York", "纽约 (America/New_York)"),
+        ("America/Los_Angeles", "洛杉矶 (America/Los_Angeles)")
+    ]
+
+    /// 与便笺右上角完全一致的轻量图标按钮组（置顶 + 重命名）。
+    @ViewBuilder
+    private var topBarWindowIcons: some View {
+        Button {
+            document.isPinned.toggle()
+        } label: {
+            Image(systemName: document.isPinned ? "pin.fill" : "pin")
+                .font(.system(size: 12.5, weight: .regular))
+                .foregroundStyle(document.isPinned ? ToolTheme.accent : ToolTheme.secondary)
+                .frame(width: 26, height: 26)
+                .background(document.isPinned ? Theme.accentFill : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(document.isPinned ? "取消窗口置顶" : "置顶窗口")
+        .accessibilityLabel(document.isPinned ? "取消置顶" : "置顶窗口")
         .accessibilityValue(document.isPinned ? "已开启" : "已关闭")
 
-        ToolQuietButton(title: "重命名", systemImage: "pencil") {
+        Button {
             renaming = true
+        } label: {
+            Image(systemName: "pencil")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(ToolTheme.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .help("重命名当前窗口")
+        .accessibilityLabel("重命名窗口")
         .popover(isPresented: $renaming) {
             ToolNameEditor(label: "窗口名称", current: document.title, onCancel: { renaming = false }) { title in
                 documents.rename(document.id, to: title)
@@ -229,6 +625,8 @@ struct ToolWorkspaceView: View {
             }
         }
     }
+
+    // MARK: - JSON Secondary Action Bar
 
     @ViewBuilder
     private var jsonTopStatusPill: some View {
@@ -265,20 +663,18 @@ struct ToolWorkspaceView: View {
         }
     }
 
-    private var optionsBar: some View {
+    private var jsonOptionsBar: some View {
         HStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) { options }.padding(.vertical, 6)
+                HStack(spacing: 6) { jsonOptions }.padding(.vertical, 5)
             }
 
-            if session.kind == .json {
-                jsonTrailingToolbarActions
-            }
+            jsonTrailingToolbarActions
 
             if session.isRunning {
                 ProgressView().controlSize(.small)
                 Button("取消") { session.cancel() }
-            } else if !session.editsTextInPlace {
+            } else if session.comparing {
                 Button(session.primaryTitle) { draftEditor.run() }
                     .buttonStyle(.borderedProminent)
                     .foregroundStyle(ToolTheme.onAccent)
@@ -287,8 +683,75 @@ struct ToolWorkspaceView: View {
         }
         .controlSize(.small)
         .padding(.horizontal, 14)
-        .frame(height: 40)
+        .frame(height: 36)
         .background(ToolTheme.toolbar)
+    }
+
+    @ViewBuilder
+    private var jsonOptions: some View {
+        if jsonViewMode == .compare {
+            ToolQuietButton(title: "交换左右", systemImage: "arrow.left.arrow.right") {
+                draftEditor.swapComparison()
+            }
+            ToolQuietButton(title: "格式化两侧", systemImage: "text.alignleft") {
+                _ = try? draftEditor.formatComparisonBoth()
+            }
+            ToolToolbarDivider()
+            ToolQuietButton(title: "全部折叠", systemImage: "chevron.right") {
+                compareFoldCommand = EditorFoldCommand(action: .collapseAll)
+            }
+            ToolQuietButton(title: "全部展开", systemImage: "chevron.down") {
+                compareFoldCommand = EditorFoldCommand(action: .expandAll)
+            }
+        } else {
+            transformationButton("格式化", mode: "format")
+            transformationButton("压缩", mode: "minify")
+            transformationButton("转义", mode: "escape")
+            transformationButton("去转义", mode: "unescape")
+            if session.mode == "unescape" {
+                Toggle("无外层引号", isOn: $session.bare).toggleStyle(.checkbox)
+            }
+            if jsonViewMode == .code {
+                ToolToolbarDivider()
+                ToolQuietButton(title: "全部折叠", systemImage: "chevron.right") {
+                    codeFoldCommand = EditorFoldCommand(action: .collapseAll)
+                }
+                ToolQuietButton(title: "全部展开", systemImage: "chevron.down") {
+                    codeFoldCommand = EditorFoldCommand(action: .expandAll)
+                }
+                Menu {
+                    Button("展开到第 1 层（仅顶层键）") {
+                        codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(1))
+                    }
+                    Button("展开到第 2 层") {
+                        codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(2))
+                    }
+                    Button("展开到第 3 层") {
+                        codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(3))
+                    }
+                    Divider()
+                    Button("全部展开") {
+                        codeFoldCommand = EditorFoldCommand(action: .expandAll)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: 10.5))
+                        Text("按层级")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .foregroundStyle(ToolTheme.secondary)
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .tint(ToolTheme.secondary)
+                .fixedSize()
+            }
+        }
     }
 
     @ViewBuilder
@@ -325,6 +788,8 @@ struct ToolWorkspaceView: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
             }
             .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .tint(ToolTheme.secondary)
             .fixedSize()
         }
     }
@@ -363,6 +828,8 @@ struct ToolWorkspaceView: View {
         }
     }
 
+    // MARK: - Bottom Status Bar
+
     private var statusBar: some View {
         HStack(spacing: 8) {
             if feedback != nil {
@@ -370,12 +837,17 @@ struct ToolWorkspaceView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.success)
             }
-            Text(feedback ?? session.status)
+            Text(feedback ?? defaultStatusText)
                 .foregroundStyle(ToolTheme.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 8)
-            if session.kind != .uuid {
+
+            if session.kind == .timestamp {
+                Text(session.resolvedTimeZone.identifier)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.tertiary)
+            } else if session.kind != .uuid {
                 if session.kind == .json && jsonViewMode == .code {
                     Text("行 \(cursorPosition.line), 列 \(cursorPosition.column)")
                         .font(.system(size: 11, design: .monospaced))
@@ -388,9 +860,10 @@ struct ToolWorkspaceView: View {
                     .foregroundStyle(Theme.tertiary)
                 Toggle("自动换行", isOn: $wrap).toggleStyle(.checkbox)
             }
-            Text("⌘↩ \(session.primaryTitle)")
+
+            Text("Esc 关闭")
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(ToolTheme.secondary)
+                .foregroundStyle(Theme.tertiary)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 4))
@@ -398,109 +871,16 @@ struct ToolWorkspaceView: View {
         }
         .font(.system(size: 11))
         .padding(.horizontal, 14)
-        .frame(height: 28)
+        .frame(height: 26)
         .background(ToolTheme.shell)
     }
 
-    @ViewBuilder private var options: some View {
+    private var defaultStatusText: String {
         switch session.kind {
-        case .json:
-            if jsonViewMode == .compare {
-                ToolQuietButton(title: "交换左右", systemImage: "arrow.left.arrow.right") {
-                    draftEditor.swapComparison()
-                }
-                ToolQuietButton(title: "格式化两侧", systemImage: "text.alignleft") {
-                    _ = try? draftEditor.formatComparisonBoth()
-                }
-                ToolToolbarDivider()
-                ToolQuietButton(title: "全部折叠", systemImage: "chevron.right") {
-                    compareFoldCommand = EditorFoldCommand(action: .collapseAll)
-                }
-                ToolQuietButton(title: "全部展开", systemImage: "chevron.down") {
-                    compareFoldCommand = EditorFoldCommand(action: .expandAll)
-                }
-            } else {
-                transformationButton("格式化", mode: "format")
-                transformationButton("压缩", mode: "minify")
-                transformationButton("转义", mode: "escape")
-                transformationButton("去转义", mode: "unescape")
-                if session.mode == "unescape" {
-                    Toggle("无外层引号", isOn: $session.bare).toggleStyle(.checkbox)
-                }
-                if jsonViewMode == .code {
-                    ToolToolbarDivider()
-                    ToolQuietButton(title: "全部折叠", systemImage: "chevron.right") {
-                        codeFoldCommand = EditorFoldCommand(action: .collapseAll)
-                    }
-                    ToolQuietButton(title: "全部展开", systemImage: "chevron.down") {
-                        codeFoldCommand = EditorFoldCommand(action: .expandAll)
-                    }
-                    Menu {
-                        Button("展开到第 1 层（仅顶层键）") {
-                            codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(1))
-                        }
-                        Button("展开到第 2 层") {
-                            codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(2))
-                        }
-                        Button("展开到第 3 层") {
-                            codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(3))
-                        }
-                        Divider()
-                        Button("全部展开") {
-                            codeFoldCommand = EditorFoldCommand(action: .expandAll)
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "square.stack.3d.up")
-                                .font(.system(size: 10.5))
-                            Text("按层级")
-                                .font(.system(size: 11.5, weight: .medium))
-                        }
-                        .foregroundStyle(ToolTheme.secondary)
-                        .padding(.horizontal, 9)
-                        .frame(height: 26)
-                        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                }
-            }
-        case .base64, .url:
-            transformationButton("编码", mode: "encode")
-            transformationButton("解码", mode: "decode")
-            if session.kind == .base64 { Toggle("URL-safe", isOn: $session.urlSafe).toggleStyle(.checkbox) }
-            else { Toggle("表单模式（+ 代表空格）", isOn: $session.form).toggleStyle(.checkbox) }
-        case .hash:
-            Picker("算法", selection: $session.mode) {
-                ForEach(HashAlgorithm.allCases, id: \.rawValue) { Text($0.displayName).tag($0.rawValue) }
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 240)
-            Text("按 UTF-8 原文计算，保留空白与换行").font(.system(size: 11)).foregroundStyle(ToolTheme.secondary)
-        case .uuid:
-            Text("数量").font(.system(size: 11.5))
-            TextField("1–1000", text: $session.uuidCount).frame(width: 64).textFieldStyle(.roundedBorder).accessibilityLabel("UUID 数量")
-            Toggle("大写", isOn: $session.uppercase).toggleStyle(.checkbox)
-            Toggle("保留连字符", isOn: $session.hyphens).toggleStyle(.checkbox)
-        case .timestamp:
-            Picker("输入单位", selection: $session.unit) {
-                ForEach(TimestampUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .frame(width: 176)
-            Picker("时区", selection: $session.utc) {
-                Text("当前时区").tag(false); Text("UTC").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 150)
-            Button("当前时间") { draftEditor.replaceInput(""); draftEditor.run() }
-        case .translation:
-            Picker("译为", selection: $session.target) {
-                Text("简体中文").tag("zh-Hans"); Text("繁體中文").tag("zh-Hant"); Text("English").tag("en")
-                Text("日本語").tag("ja"); Text("한국어").tag("ko"); Text("Français").tag("fr"); Text("Deutsch").tag("de")
-                if !["zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de"].contains(session.target) { Text(session.target).tag(session.target) }
-            }
-            .frame(width: 160)
-            Button("模型服务", action: onOpenSettings)
-            Button("网页翻译") { openWebTranslation() }
+        case .timestamp: "实时转换 · 点击任意卡片即可复制"
+        case .base64, .url: codecLiveError == nil ? "实时转换 · ⌘↩ 原地替换" : "输入格式有误"
+        case .hash: "实时摘要 · 保留空白与换行"
+        default: session.status
         }
     }
 
@@ -537,9 +917,13 @@ struct ToolWorkspaceView: View {
     func paste(into text: inout String) { if let value = NSPasteboard.general.string(forType: .string) { text = value } }
 
     func copy(_ text: String) {
+        copy(text, label: nil)
+    }
+
+    func copy(_ text: String, label: String?) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        feedback = "已复制"
+        feedback = label.map { "已复制\($0)" } ?? "已复制"
         let version = UUID()
         feedbackVersion = version
         Task { @MainActor in

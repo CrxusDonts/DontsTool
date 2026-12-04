@@ -31,6 +31,7 @@ struct ToolTextEditor: NSViewRepresentable {
     var json = false
     var wrap = true
     var folding = false
+    var showLineNumbers = true
     var selection: EditorSelection?
     var foldCommand: EditorFoldCommand? = nil
     var diffLineKinds: [Int: JSONDifference.Kind] = [:]
@@ -95,8 +96,8 @@ struct ToolTextEditor: NSViewRepresentable {
         let ruler = LineNumberRuler(textView: view)
         ruler.coordinator = context.coordinator
         scroll.verticalRulerView = ruler
-        scroll.hasVerticalRuler = true
-        scroll.rulersVisible = true
+        scroll.hasVerticalRuler = showLineNumbers
+        scroll.rulersVisible = showLineNumbers
         context.coordinator.textView = view
 
         scroll.contentView.postsBoundsChangedNotifications = true

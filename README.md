@@ -48,7 +48,7 @@ curl -fsSL https://raw.githubusercontent.com/CrxusDonts/DontsTool/main/install.s
 
 1. 前往 [GitHub Releases](https://github.com/CrxusDonts/DontsTool/releases/latest) 下载 `DontsTool-版本号-macos-universal.zip`。
 2. 解压后将 `DontsTool.app` 拖入「应用程序」目录（更新前先保存草稿并正常退出旧版）。
-3. 脚本支持 `--dir "$HOME/Applications"` 和 `--version v0.4.7` 等选项，完整校验与签名说明见 [安装与完整性校验](docs/installation.md)。
+3. 脚本支持 `--dir "$HOME/Applications"` 和 `--version v0.5.0` 等选项，完整校验与签名说明见 [安装与完整性校验](docs/installation.md)。
 
 </details>
 
@@ -67,7 +67,7 @@ flowchart LR
         Runtime["Sidecar 运行时 · 插件源与两步校验安装器"]
     end
 
-    Runtime -->|"NDJSON / stdio (JSON-RPC 2.0)"| Official["官方插件仓 CrxusDonts/DontsTool-Plugins (6 个官方插件)"]
+    Runtime -->|"NDJSON / stdio (JSON-RPC 2.0)"| Official["官方插件仓 CrxusDonts/DontsTool-Plugins (7 个官方插件)"]
     Runtime -->|"NDJSON / stdio (JSON-RPC 2.0)"| Custom["自定义 GitHub 插件源 (任意语言)"]
 ```
 
@@ -117,11 +117,12 @@ flowchart LR
 
 ## 插件生态
 
-官方插件仓库 [CrxusDonts/DontsTool-Plugins](https://github.com/CrxusDonts/DontsTool-Plugins) 已内置在 **设置 → 插件**，包含 6 个官方 Swift 插件和 1 个脚本示例插件：
+官方插件仓库 [CrxusDonts/DontsTool-Plugins](https://github.com/CrxusDonts/DontsTool-Plugins) 已内置在 **设置 → 插件**，包含 7 个官方 Swift 插件和 1 个脚本示例插件：
 
 | 插件 | ID | 触发关键词 | 说明 |
 | --- | --- | --- | --- |
 | AI 快问 | `com.donts.quick-ai` | `ai` `ask` `问` | 复用宿主大模型配置，在原生流式窗口中即时问答、解释代码与排查报错 |
+| OCR 识图 | `com.donts.ocr` | `ocr` `识图` | 粘贴截图、框选截屏或识别本地图片，支持 AI 视觉（纯文本 / Markdown / 翻译）与 Apple Vision 离线双引擎 |
 | 结束进程 | `com.donts.kill-process` | `kill` `kp` `进程` | 按名称、PID、命令或 `:端口` 查找并结束进程，支持优雅退出与强杀 |
 | IDEA 项目 | `com.donts.idea-projects` | `idea` | 列出 IntelliJ IDEA 最近项目，支持模糊筛选与直接输入本地目录路径打开 |
 | 文件搜索 | `com.donts.file-search` | `file` | 在用户主目录内按需调用 Spotlight 检索本地文件，支持定位与复制路径 |
@@ -144,7 +145,7 @@ flowchart LR
 | <kbd>⌘</kbd> <kbd>↵</kbd> | 执行次操作（访达定位文件、强制结束进程、新建独立便笺等） |
 | <kbd>⌘</kbd> <kbd>K</kbd> | 打开更多操作面板（在终端打开、无痕打开、复制链接或路径） |
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | 复制选中文件或路径条目的完整路径 |
-| <kbd>⌘</kbd> <kbd>V</kbd> | 在空搜索框粘贴文本、网址或 JSON，进入内容模式匹配工具 |
+| <kbd>⌘</kbd> <kbd>V</kbd> | 在空搜索框粘贴文本、网址、JSON、时间戳或截图，进入内容模式直达预览、识图与工具动作 |
 | <kbd>Esc</kbd> | 依次关闭操作面板、清空粘贴内容或隐藏面板并恢复原应用焦点 |
 
 ## 隐私安全

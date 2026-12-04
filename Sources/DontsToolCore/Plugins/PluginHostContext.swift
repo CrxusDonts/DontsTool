@@ -32,6 +32,7 @@ public final class PluginHostContext {
     public let refreshSearch: @MainActor () -> Void
     public let openInTerminal: (@MainActor (URL) async throws -> Void)?
     public let openAI: (@MainActor (QuickAIRequest) -> Void)?
+    public let openOCR: (@MainActor (OCRRequest) -> Void)?
     public let hostVersion: String
 
     public init(
@@ -48,7 +49,8 @@ public final class PluginHostContext {
         refreshSearch: @escaping @MainActor () -> Void = {},
         openInTerminal: (@MainActor (URL) async throws -> Void)? = nil,
         hostVersion: String = AppInfo.version,
-        openAI: (@MainActor (QuickAIRequest) -> Void)? = nil
+        openAI: (@MainActor (QuickAIRequest) -> Void)? = nil,
+        openOCR: (@MainActor (OCRRequest) -> Void)? = nil
     ) {
         self.settings = settings
         self.pluginSettings = pluginSettings
@@ -64,6 +66,7 @@ public final class PluginHostContext {
         self.openInTerminal = openInTerminal
         self.hostVersion = hostVersion
         self.openAI = openAI
+        self.openOCR = openOCR
     }
 
     public func resolveHostContext(for manifest: ResolvedPluginManifest? = nil) -> [String: String] {
@@ -190,6 +193,35 @@ public final class PluginHostContext {
                 systemPrompt: systemPrompt,
                 autoSend: autoSend,
                 consumerID: AIConsumerID.plugin(manifest.id)
+            ))
+        case "openOCR":
+            try requirePermission(.openAI, for: manifest)
+            let rawSource = effect.options?["source"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "clipboard"
+            let source: OCRImageSource
+            switch rawSource {
+            case "capture":
+                source = .capture
+            case "empty":
+                source = .empty
+            case "file":
+                let url = try resolvedLocalPathURL(effect.value ?? effect.options?["path"], kind: "openOCR")
+                source = .file(url)
+            default:
+                source = .clipboard
+            }
+            let engine = OCREngine(rawValue: effect.options?["engine"]?.lowercased() ?? "ai") ?? .ai
+            let mode = OCRMode(rawValue: effect.options?["mode"]?.lowercased() ?? "text") ?? .text
+            let rawAutoCopy = effect.options?["autoCopy"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let autoCopy = !(rawAutoCopy == "false" || rawAutoCopy == "0")
+            let rawImmediate = effect.options?["immediateCopyOnly"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let immediateCopyOnly = (rawImmediate == "true" || rawImmediate == "1")
+            openOCR?(OCRRequest(
+                source: source,
+                engine: engine,
+                mode: mode,
+                autoCopy: autoCopy,
+                consumerID: AIConsumerID.plugin(manifest.id),
+                immediateCopyOnly: immediateCopyOnly
             ))
         case "prefill":
             try requirePermission(.prefill, for: manifest)

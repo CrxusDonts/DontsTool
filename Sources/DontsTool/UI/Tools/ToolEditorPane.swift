@@ -9,6 +9,7 @@ struct ToolEditorPane<Actions: View>: View {
     var json = false
     var wrap = true
     var folding = false
+    var showLineNumbers = true
     var selection: EditorSelection?
     var foldCommand: EditorFoldCommand? = nil
     var diffLineKinds: [Int: JSONDifference.Kind] = [:]
@@ -70,6 +71,7 @@ struct ToolEditorPane<Actions: View>: View {
                 json: json,
                 wrap: wrap,
                 folding: folding,
+                showLineNumbers: showLineNumbers,
                 selection: selection,
                 foldCommand: foldCommand,
                 diffLineKinds: diffLineKinds,

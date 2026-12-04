@@ -96,11 +96,17 @@ private final class ToolWindowController: NSWindowController, NSWindowDelegate {
     init(document: ToolDocument, store: ToolDocumentStore, owner: ToolWindowManager) {
         self.documentRecord = document; self.windowManager = owner
         self.draftEditor = ToolDraftEditor(document: document)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 700),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.setContentSize(NSSize(width: 1040, height: 700))
-        window.contentMinSize = NSSize(width: 760, height: 520)
+        let metrics = Self.windowMetrics(for: document.kind)
+        let window = EscDismissibleWindow(
+            contentRect: NSRect(origin: .zero, size: metrics.defaultSize),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.setContentSize(metrics.defaultSize)
+        window.contentMinSize = metrics.minSize
         window.backgroundColor = ToolTheme.shellNS
+        window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.hidesOnDeactivate = false
         window.isReleasedWhenClosed = false; window.tabbingMode = .disallowed
@@ -114,6 +120,23 @@ private final class ToolWindowController: NSWindowController, NSWindowDelegate {
         titleObservation = document.$title.sink { [weak window] title in window?.title = "\(title) — \(document.kind.title)" }
         pinObservation = document.$isPinned.sink { [weak window] pinned in
             window?.level = pinned ? .floating : .normal
+        }
+    }
+
+    private static func windowMetrics(for kind: ToolKind) -> (defaultSize: NSSize, minSize: NSSize) {
+        switch kind {
+        case .json:
+            return (NSSize(width: 1040, height: 700), NSSize(width: 760, height: 520))
+        case .timestamp:
+            return (NSSize(width: 760, height: 560), NSSize(width: 640, height: 480))
+        case .base64, .url:
+            return (NSSize(width: 880, height: 560), NSSize(width: 680, height: 440))
+        case .hash:
+            return (NSSize(width: 780, height: 560), NSSize(width: 640, height: 460))
+        case .uuid:
+            return (NSSize(width: 720, height: 520), NSSize(width: 580, height: 420))
+        case .translation:
+            return (NSSize(width: 920, height: 580), NSSize(width: 700, height: 440))
         }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

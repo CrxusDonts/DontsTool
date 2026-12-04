@@ -13,6 +13,7 @@
 | 插件 ID | 名称 | 触发关键词 | 运行模式 | 备注与系统授权 |
 | --- | --- | --- | --- | --- |
 | `com.donts.quick-ai` | AI 快问 | `ai`、`ask`、`问` | `daemon` | 需宿主 `≥ 0.4.0`；申请 `openAI` 与 `prefill` 权限，启用后自动注册到「设置 → 模型服务 → 场景绑定」，复用宿主模型配置唤醒原生流式对话窗口 |
+| `com.donts.ocr` | OCR 识图 | `ocr`、`识图` | `daemon` | 需宿主 `≥ 0.5.0`；申请 `openAI` 与 `prefill` 权限，支持剪贴板截图、区域框选截屏与本地图片路径，提供 AI 视觉（纯文本 / Markdown / 翻译）与 Apple Vision 本地离线双引擎 |
 | `com.donts.kill-process` | 结束进程 | `kill`、`kp`、`进程` | `daemon` | 自动排除宿主与自身 PID，支持 `:端口` 查找 |
 | `com.donts.idea-projects` | IDEA 项目 | `idea` | `daemon` | 读取本机 JetBrains 最近项目 XML，支持本地目录路径 |
 | `com.donts.file-search` | 文件搜索 | `file` | `oneshot` | 调用 `/usr/bin/mdfind`；检索受保护目录可按需授「完全磁盘访问」 |
@@ -308,6 +309,7 @@ com.example.my-plugin/
 | `openInTerminal` | 本地文件或目录绝对路径（支持 `~`，在用户首选终端打开） | `openTerminal` |
 | `openApplication` | 本地 `.app` 绝对路径（支持 `~`） | `openApplication` |
 | `openAI` | 初始提问文本（也可放在 `options.prompt`）；可选通过 `options` 传入 `title`、`systemPrompt`、`autoSend`（`"true"` / `"false"`，默认非空 prompt 自动发送） | `openAI` |
+| `openOCR` | 唤起宿主原生 OCR 识图工作台或执行离线快速识字；通过 `options` 传入 `source`（`clipboard` / `capture` / `file` / `empty`）、`engine`（`ai` / `local`）、`mode`（`text` / `markdown` / `translate`）、`autoCopy`、`immediateCopyOnly`，当 `source == "file"` 时图片路径放 `value` 或 `options.path` | `openAI` |
 | `prefill` | 回填到启动器搜索框的文本 | `prefill` |
 | `toast` | 显示 Toast 提示文案 | `toast` |
 

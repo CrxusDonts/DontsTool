@@ -56,4 +56,71 @@ struct LauncherContentModelTests {
         #expect(model.selectedIndex == 0)
         #expect(!model.isDefaultList)
     }
+
+    @Test func attachedContentProvidesBoundedPreviewAndExpandToggle() async {
+        let coordinator = SearchCoordinator(registry: ToolRegistry(providers: []), slowDelay: .zero)
+        let content = ContentActionProvider(
+            settings: SettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+            toolOpener: MockToolOpener(),
+            urlOpener: MockURLOpener(),
+            feedback: MockFeedback()
+        )
+        let model = LauncherPanelModel(coordinator: coordinator, hotKeyDisplay: "⌥⌥", contentProvider: content)
+
+        let multiLine = "第一行内容\n第二行内容\n第三行内容"
+        #expect(model.attachContent(multiLine))
+        #expect(model.attachedContent?.lineCount == 3)
+        #expect(model.attachedContent?.characterCount == multiLine.count)
+        #expect(model.attachedContent?.preview.contains("第一行内容") == true)
+        #expect(model.attachedContent?.isTruncatedForCompactPreview == true)
+        #expect(!model.isContentPreviewExpanded)
+
+        model.toggleContentPreview()
+        #expect(model.isContentPreviewExpanded)
+        #expect(model.expandedContentPreview?.text == multiLine)
+        #expect(model.expandedContentPreview?.truncated == false)
+
+        model.collapseContentPreview()
+        #expect(!model.isContentPreviewExpanded)
+
+        // Large paste caps expanded preview text cleanly without stalling SwiftUI.
+        let huge = String(repeating: "A", count: 12_000)
+        #expect(model.attachContent(huge))
+        #expect(!model.isContentPreviewExpanded)
+        model.toggleContentPreview()
+        let expanded = model.expandedContentPreview
+        #expect(expanded?.truncated == true)
+        #expect((expanded?.text.count ?? 0) <= 8_000)
+
+        #expect(model.clearContent())
+        #expect(!model.isContentPreviewExpanded)
+        #expect(model.expandedContentPreview == nil)
+    }
+
+    @Test func moveSelectionWrapsAroundStartAndEnd() async {
+        let items = (0..<3).map { index in
+            SearchItem(
+                providerID: "mock",
+                group: .tool,
+                title: "Item \(index)",
+                icon: .symbol(name: "circle", tint: .gray),
+                score: Double(10 - index),
+                canonicalKey: "item-\(index)",
+                actions: [ItemAction(id: "open-\(index)", title: "打开") {}]
+            )
+        }
+        let provider = MockProvider(id: "mock", searchHandler: { _ in items })
+        let coordinator = SearchCoordinator(registry: ToolRegistry(providers: [provider]), slowDelay: .zero)
+        let model = LauncherPanelModel(coordinator: coordinator, hotKeyDisplay: "⌥⌥")
+        model.submit("q")
+        await coordinator.waitForPendingSearch()
+
+        #expect(model.selectedIndex == 0)
+        model.moveSelection(by: -1)
+        #expect(model.selectedIndex == 2)
+        model.moveSelection(by: 1)
+        #expect(model.selectedIndex == 0)
+        model.moveSelection(by: 1)
+        #expect(model.selectedIndex == 1)
+    }
 }

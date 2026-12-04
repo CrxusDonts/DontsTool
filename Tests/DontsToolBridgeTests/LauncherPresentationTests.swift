@@ -45,6 +45,8 @@ struct LauncherPresentationTests {
         #expect(model.attachContent("{\"name\": \"DontsTool\", \"ready\": true}"))
         field.setContentMode(true)
         try capture(model, field: field, settings: settings, name: "launcher-content", appearance: .darkAqua)
+        model.toggleContentPreview()
+        try capture(model, field: field, settings: settings, name: "launcher-content-expanded", appearance: .darkAqua)
         model.clearContent()
         field.setContentMode(false)
         field.stringValue = "file README"

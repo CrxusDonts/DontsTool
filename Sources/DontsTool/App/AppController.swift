@@ -23,6 +23,7 @@ final class AppController {
         return SearchEngineKeywordRules.reservedWebsiteKeywords(for: self.searchEngines.configuration)
     })
     private let notes = LocalNoteStore()
+    private let quickAIHistory = QuickAIHistoryStore(storageURL: QuickAIHistoryStore.defaultStorageURL())
     private var noteWindows: LocalNoteWindowManager?
     private let appIndex = AppIndex()
     private var searchRefreshCancellables = Set<AnyCancellable>()
@@ -35,6 +36,7 @@ final class AppController {
     private var pluginInstaller: PluginInstaller?
     private var toolWindows: ToolWindowManager?
     private var quickAIWindows: QuickAIWindowManager?
+    private var ocrWindows: OCRWindowManager?
     private var aiConsumers: AIConsumerRegistry?
     private var selectionTranslation: SelectionTranslationController?
     private var cloudSync: CloudSyncCoordinator?
@@ -61,8 +63,20 @@ final class AppController {
         let aiService = RemoteAIChatService(settings: settings, secrets: secrets, purpose: .general)
         let toolWindows = ToolWindowManager(settings: settings, translator: translator, usage: usage)
         self.toolWindows = toolWindows
-        let quickAIWindows = QuickAIWindowManager(aiService: aiService, usage: usage)
+        let quickAIWindows = QuickAIWindowManager(
+            aiService: aiService,
+            usage: usage,
+            historyStore: quickAIHistory
+        )
         self.quickAIWindows = quickAIWindows
+        let ocrWindows = OCRWindowManager(
+            aiService: aiService,
+            settings: settings,
+            clipboard: clipboard,
+            feedback: toast,
+            usage: usage
+        )
+        self.ocrWindows = ocrWindows
         let selectionTranslation = SelectionTranslationController(settings: settings, translator: translator,
             gestureVerificationOnly: CommandLine.arguments.contains("--verify-right-press"))
         self.selectionTranslation = selectionTranslation
@@ -91,7 +105,12 @@ final class AppController {
                 return Set(self.websites.configuration.groups.map(\.keyword) + self.searchEngines.configuration.engines.map(\.keyword))
             }
         )
-        let textProvider = TextToolsProvider(settings: settings, toolOpener: toolWindows)
+        let textProvider = TextToolsProvider(
+            settings: settings,
+            toolOpener: toolWindows,
+            clipboard: clipboard,
+            feedback: toast
+        )
         let webProvider = WebSearchProvider(
             settings: settings,
             engines: searchEngines,
@@ -123,6 +142,9 @@ final class AppController {
         let openAI: @MainActor (QuickAIRequest) -> Void = { [weak quickAIWindows] request in
             quickAIWindows?.open(request)
         }
+        let openOCR: @MainActor (OCRRequest) -> Void = { [weak ocrWindows] request in
+            ocrWindows?.open(request)
+        }
         let helpGuideProvider = HelpGuideProvider(
             openGuide: { [weak self] query in
                 self?.settingsWindow?.showGuide(query: query)
@@ -145,7 +167,9 @@ final class AppController {
             urlOpener: SystemURLOpener(),
             feedback: toast,
             noteOpener: noteWindows,
-            openAI: openAI
+            openAI: openAI,
+            clipboard: clipboard,
+            openOCR: openOCR
         )
         let panel = LauncherPanelController(
             registry: registry,
@@ -174,7 +198,8 @@ final class AppController {
             },
             openInTerminal: openInTerminal,
             hostVersion: AppInfo.version,
-            openAI: openAI
+            openAI: openAI,
+            openOCR: openOCR
         )
         let pluginManager = PluginManager(
             bundledDirectory: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins", isDirectory: true),
@@ -280,6 +305,8 @@ final class AppController {
             .store(in: &searchRefreshCancellables)
         toolWindows.onOpenSettings = { [weak settingsWindow] in settingsWindow?.showAIModels() }
         quickAIWindows.onOpenSettings = { [weak settingsWindow] in settingsWindow?.showAIModels() }
+        ocrWindows.onOpenSettings = { [weak settingsWindow] in settingsWindow?.showAIModels() }
+        ocrWindows.onOpenQuickAI = { [weak quickAIWindows] request in quickAIWindows?.open(request) }
         self.settingsWindow = settingsWindow
         selectionTranslation.onOpenSettings = { [weak settingsWindow] in settingsWindow?.showAIModels() }
         selectionTranslation.onEditSource = { [weak toolWindows] text in
@@ -336,6 +363,7 @@ final class AppController {
         usage.flush()
         noteWindows?.shutdown()
         quickAIWindows?.shutdown()
+        ocrWindows?.shutdown()
         toolWindows?.shutdown()
     }
 

@@ -66,6 +66,9 @@ struct QuickAIWindowTests {
 
         #expect(manager.openWindowCount == 1)
         #expect(window.title == "代码解释")
+        #expect(window.titleVisibility == .hidden)
+        #expect(window.styleMask.contains(.fullSizeContentView))
+        #expect(window is EscDismissibleWindow)
         #expect(window.level == .normal)
         #expect(usage.record(for: QuickAIWindowManager.usageCanonicalKey)?.count == 1)
 
@@ -76,6 +79,8 @@ struct QuickAIWindowTests {
         #expect(session.messages[0].content == "解释闭包")
         #expect(session.messages[1].role == .assistant)
         #expect(session.messages[1].content == "你好，世界！")
+        #expect(manager.historyStore.conversations.count == 1)
+        #expect(manager.historyStore.conversations.first?.title == "代码解释")
 
         session.isPinned = true
         #expect(window.level == .floating)

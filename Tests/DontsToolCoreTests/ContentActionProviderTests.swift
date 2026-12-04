@@ -18,6 +18,9 @@ struct ContentActionProviderTests {
         #expect(ContentDescriptor(text: "[1, true, null]")?.kind == .json)
         #expect(ContentDescriptor(text: "{\"large\":1e400}")?.kind == .json)
         #expect(ContentDescriptor(text: "https://example.com/a?q=1")?.kind == .url)
+        #expect(ContentDescriptor(text: "1700000000")?.kind == .timestamp)
+        #expect(ContentDescriptor(text: "1700000000123")?.kind == .timestamp)
+        #expect(ContentDescriptor(text: "2023-11-14 22:13:20")?.kind == .timestamp)
         for text in ["42", "true", "\"hello\"", "{bad}", "javascript:alert(1)", "file:///tmp/test", "https://example.com hello"] {
             #expect(ContentDescriptor(text: text)?.kind == .text)
         }

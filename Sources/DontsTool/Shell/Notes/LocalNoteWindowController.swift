@@ -22,7 +22,7 @@ final class LocalNoteWindowController: NSWindowController, NSWindowDelegate, Nat
     init(session: LocalNoteSession, owner: LocalNoteWindowManager) {
         self.state = LocalNoteWindowState(session: session)
         self.manager = owner
-        let window = NSWindow(
+        let window = EscDismissibleWindow(
             contentRect: NSRect(x: 0, y: 0, width: 880, height: 580),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,

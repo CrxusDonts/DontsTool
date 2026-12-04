@@ -7,8 +7,10 @@ public final class ContentActionProvider {
     private let toolOpener: ToolOpening
     private let urlOpener: URLOpening
     private let feedback: FeedbackProviding
+    private let clipboard: (any ClipboardProviding)?
     private let noteOpener: (any LocalNoteOpening)?
     private let openAI: (@MainActor (QuickAIRequest) -> Void)?
+    private let openOCR: (@MainActor (OCRRequest) -> Void)?
 
     public init(
         settings: SettingsStore,
@@ -16,7 +18,9 @@ public final class ContentActionProvider {
         urlOpener: URLOpening,
         feedback: FeedbackProviding,
         noteOpener: (any LocalNoteOpening)? = nil,
-        openAI: (@MainActor (QuickAIRequest) -> Void)? = nil
+        openAI: (@MainActor (QuickAIRequest) -> Void)? = nil,
+        clipboard: (any ClipboardProviding)? = nil,
+        openOCR: (@MainActor (OCRRequest) -> Void)? = nil
     ) {
         self.settings = settings
         self.toolOpener = toolOpener
@@ -24,6 +28,8 @@ public final class ContentActionProvider {
         self.feedback = feedback
         self.noteOpener = noteOpener
         self.openAI = openAI
+        self.clipboard = clipboard
+        self.openOCR = openOCR
     }
 
     public func items(for text: String, matching query: String = "") -> [SearchItem] {
@@ -51,6 +57,41 @@ public final class ContentActionProvider {
             }
             appendTool(.url, mode: "encode", title: "打开 URL 编码", keyword: "url", input: text, into: &candidates)
             appendTool(.url, mode: "decode", title: "打开 URL 解码", keyword: "urld", input: text, into: &candidates)
+        case .timestamp:
+            if let detected = ToolOperations.detectTimestamp(in: text), let clipboard {
+                let primaryValue = detected.kind.isUnixTimestamp ? detected.result.compactLocalDateTime : detected.result.seconds
+                let copyTitle = detected.kind.isUnixTimestamp ? "复制转换日期" : "复制秒级时间戳"
+                let key = "content:timestamp.copy"
+                let copyItem = SearchItem(
+                    id: key,
+                    providerID: "content",
+                    group: .tool,
+                    title: primaryValue,
+                    subtitle: "\(copyTitle) · 毫秒 \(detected.result.milliseconds)",
+                    icon: .symbol(name: "clock.arrow.circlepath", tint: .indigo),
+                    score: 1000,
+                    canonicalKey: key,
+                    actions: [
+                        ItemAction(id: "content:timestamp.copy.primary", title: copyTitle, symbol: "doc.on.doc") { [feedback] in
+                            clipboard.writeString(primaryValue)
+                            feedback.show("已复制 \(primaryValue)")
+                        },
+                        ItemAction(id: "content:timestamp.copy.ms", title: "复制毫秒时间戳", symbol: "doc.on.doc") { [feedback] in
+                            clipboard.writeString(detected.result.milliseconds)
+                            feedback.show("已复制 \(detected.result.milliseconds)")
+                        },
+                        ItemAction(id: "content:timestamp.copy.iso", title: "复制 ISO 8601 (UTC)", symbol: "globe") { [feedback] in
+                            clipboard.writeString(detected.result.iso8601UTC)
+                            feedback.show("已复制 \(detected.result.iso8601UTC)")
+                        }
+                    ],
+                    keyword: "ts"
+                )
+                candidates.append((copyItem, ["ts", "timestamp", "time", "时间", "时间戳", "日期", "复制"]))
+            }
+            appendTool(.timestamp, mode: "format", title: "打开时间戳转换", keyword: "ts", input: text, into: &candidates)
+        case .image:
+            break
         case .text:
             appendTool(.base64, mode: "encode", title: "打开 Base64 编码", keyword: "b64", input: text, into: &candidates)
             appendTool(.base64, mode: "decode", title: "打开 Base64 解码", keyword: "b64d", input: text, into: &candidates)
@@ -58,6 +99,129 @@ public final class ContentActionProvider {
         }
         appendNoteActions(for: text, into: &candidates)
         appendAIAction(for: text, into: &candidates)
+        let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return candidates.filter { item, aliases in
+            normalized.isEmpty || ([item.title, item.keyword ?? ""] + aliases).contains {
+                $0.lowercased().contains(normalized)
+            }
+        }.map(\.0)
+    }
+
+    public func items(for image: AIImageAttachment, matching query: String = "") -> [SearchItem] {
+        var candidates: [(SearchItem, [String])] = []
+
+        if let openOCR {
+            let aiTextKey = "content:ocr.ai.text"
+            candidates.append((
+                SearchItem(
+                    id: aiTextKey,
+                    providerID: "content",
+                    group: .tool,
+                    title: "AI 识图提取文字",
+                    subtitle: "使用绑定视觉模型精准识别，完成后自动复制",
+                    icon: .symbol(name: "sparkles", tint: .blue),
+                    score: 1000,
+                    canonicalKey: aiTextKey,
+                    actions: [
+                        ItemAction(id: aiTextKey, title: "开始识别", presentation: .openWindow, symbol: "sparkles") {
+                            openOCR(OCRRequest(source: .image(image), engine: .ai, mode: .text, autoCopy: true))
+                        }
+                    ],
+                    keyword: "ocr"
+                ),
+                ["ocr", "ai", "text", "识图", "文字", "提取", "识别"]
+            ))
+
+            let localKey = "content:ocr.local"
+            candidates.append((
+                SearchItem(
+                    id: localKey,
+                    providerID: "content",
+                    group: .tool,
+                    title: "本地快速识字（离线）",
+                    subtitle: "Apple Vision · ~150ms 秒出并自动复制，图片不出本机",
+                    icon: .symbol(name: "bolt.fill", tint: .amber),
+                    score: 990,
+                    canonicalKey: localKey,
+                    actions: [
+                        ItemAction(id: localKey, title: "立即识字", presentation: .dismissThenRun, symbol: "bolt.fill") {
+                            openOCR(OCRRequest(source: .image(image), engine: .local, mode: .text, autoCopy: true, immediateCopyOnly: true))
+                        },
+                        ItemAction(id: "\(localKey).window", title: "在 OCR 窗口打开", presentation: .openWindow, symbol: "macwindow") {
+                            openOCR(OCRRequest(source: .image(image), engine: .local, mode: .text, autoCopy: true, immediateCopyOnly: false))
+                        }
+                    ],
+                    keyword: "ocr"
+                ),
+                ["ocr", "local", "vision", "offline", "本地", "离线", "快速", "识字"]
+            ))
+
+            let markdownKey = "content:ocr.ai.markdown"
+            candidates.append((
+                SearchItem(
+                    id: markdownKey,
+                    providerID: "content",
+                    group: .tool,
+                    title: "AI 还原 Markdown",
+                    subtitle: "还原表格、LaTeX 数学公式与代码块缩进",
+                    icon: .symbol(name: "doc.richtext", tint: .purple),
+                    score: 980,
+                    canonicalKey: markdownKey,
+                    actions: [
+                        ItemAction(id: markdownKey, title: "还原 Markdown", presentation: .openWindow, symbol: "doc.richtext") {
+                            openOCR(OCRRequest(source: .image(image), engine: .ai, mode: .markdown, autoCopy: true))
+                        }
+                    ],
+                    keyword: "md"
+                ),
+                ["ocr", "md", "markdown", "table", "latex", "表格", "公式", "代码"]
+            ))
+
+            let translateKey = "content:ocr.ai.translate"
+            candidates.append((
+                SearchItem(
+                    id: translateKey,
+                    providerID: "content",
+                    group: .tool,
+                    title: "AI 识图并翻译",
+                    subtitle: "提取图片文字并翻译为简体中文",
+                    icon: .symbol(name: "character.bubble", tint: .teal),
+                    score: 970,
+                    canonicalKey: translateKey,
+                    actions: [
+                        ItemAction(id: translateKey, title: "识图翻译", presentation: .openWindow, symbol: "character.bubble") {
+                            openOCR(OCRRequest(source: .image(image), engine: .ai, mode: .translate, autoCopy: true))
+                        }
+                    ],
+                    keyword: "tr"
+                ),
+                ["ocr", "tr", "translate", "翻译", "识图翻译"]
+            ))
+        }
+
+        if let openAI {
+            let askKey = "content:ai.ask.image"
+            candidates.append((
+                SearchItem(
+                    id: askKey,
+                    providerID: "content",
+                    group: .tool,
+                    title: "带图问 AI",
+                    subtitle: "预填图片到 AI 快问窗口，输入问题后再发送",
+                    icon: .symbol(name: "bubble.left.and.text.bubble.right", tint: .blue),
+                    score: 960,
+                    canonicalKey: askKey,
+                    actions: [
+                        ItemAction(id: askKey, title: "带图提问", presentation: .openWindow, symbol: "sparkles") {
+                            openAI(QuickAIRequest(title: "带图问 AI", prompt: "", systemPrompt: nil, autoSend: false, consumerID: nil, images: [image]))
+                        }
+                    ],
+                    keyword: "ai"
+                ),
+                ["ai", "ask", "chat", "问", "提问", "图片", "大模型"]
+            ))
+        }
+
         let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return candidates.filter { item, aliases in
             normalized.isEmpty || ([item.title, item.keyword ?? ""] + aliases).contains {
@@ -155,7 +319,11 @@ public final class ContentActionProvider {
                 toolOpener.openTool(ToolOpenRequest(kind: kind, mode: mode, input: input))
             }], keyword: keyword
         )
-        let aliases = kind == .translation ? ["translate", "translation"] : [kind.rawValue, mode]
+        let aliases: [String] = switch kind {
+        case .translation: ["translate", "translation"]
+        case .timestamp: ["ts", "timestamp", "time", "时间", "时间戳"]
+        default: [kind.rawValue, mode]
+        }
         candidates.append((item, aliases))
     }
 }
