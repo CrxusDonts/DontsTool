@@ -7,28 +7,51 @@ final class QuickAIComposerTextView: NSTextView {
     var onEscape: (() -> Void)?
     var onNewWindow: (() -> Void)?
     var onPasteImage: ((NSPasteboard) -> Bool)?
+    var canPasteImage: ((NSPasteboard) -> Bool)? = { ClipboardImageReader.hasImage(on: $0) }
+    var pasteboardForPaste: () -> NSPasteboard = { .general }
 
     var isComposing: Bool {
         hasMarkedText()
     }
 
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        let action = item.action
+        if action == #selector(paste(_:))
+            || action == #selector(pasteAsPlainText(_:))
+            || action == #selector(pasteAsRichText(_:)) {
+            if !hasMarkedText(), canPasteImage?(pasteboardForPaste()) == true {
+                return true
+            }
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
     override func paste(_ sender: Any?) {
-        if onPasteImage?(.general) == true { return }
+        if onPasteImage?(pasteboardForPaste()) == true { return }
         super.paste(sender)
     }
 
     override func pasteAsPlainText(_ sender: Any?) {
-        if onPasteImage?(.general) == true { return }
+        if onPasteImage?(pasteboardForPaste()) == true { return }
         super.pasteAsPlainText(sender)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard !hasMarkedText() else { return super.performKeyEquivalent(with: event) }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags.intersection([.command, .shift, .option, .control]) == [.command],
-           event.charactersIgnoringModifiers?.lowercased() == "n" {
-            onNewWindow?()
-            return true
+        if flags.intersection([.command, .shift, .option, .control]) == [.command] {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "n":
+                onNewWindow?()
+                return true
+            case "v":
+                let pb = pasteboardForPaste()
+                if canPasteImage?(pb) == true, onPasteImage?(pb) == true {
+                    return true
+                }
+            default:
+                break
+            }
         }
         return super.performKeyEquivalent(with: event)
     }

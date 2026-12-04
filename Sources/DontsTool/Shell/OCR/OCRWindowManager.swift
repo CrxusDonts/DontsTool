@@ -196,7 +196,7 @@ final class OCRWindowManager {
 }
 
 @MainActor
-final class OCRWindowController: NSWindowController, NSWindowDelegate {
+final class OCRWindowController: NSWindowController, NSWindowDelegate, NSMenuItemValidation {
     let session: OCRSession
     private weak var manager: OCRWindowManager?
     private var pinObservation: AnyCancellable?
@@ -267,6 +267,17 @@ final class OCRWindowController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc func paste(_ sender: Any?) {
+        manager?.pasteFromClipboard(into: session)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(NSText.paste(_:)) {
+            return true
+        }
+        return false
     }
 
     func windowWillClose(_ notification: Notification) {

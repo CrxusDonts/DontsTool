@@ -69,6 +69,13 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
         case "r":
             onRescan?()
             return true
+        case "v":
+            if flags.intersection([.command, .shift, .option, .control]) == [.command],
+               let editor = currentEditor() as? LauncherFieldEditor,
+               editor.handlePasteShortcutIfNeeded() {
+                return true
+            }
+            return super.performKeyEquivalent(with: event)
         default:
             return super.performKeyEquivalent(with: event)
         }
@@ -144,6 +151,7 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
 final class LauncherFieldEditor: NSTextView {
     var onPasteContent: ((String) -> Bool)?
     var onPasteImage: ((NSPasteboard) -> Bool)?
+    var canPasteImage: ((NSPasteboard) -> Bool)?
     var pasteboardForPaste: () -> NSPasteboard = { .general }
     var onCompositionChange: ((Bool, String) -> Void)?
     private var compositionEditDepth = 0
@@ -180,6 +188,33 @@ final class LauncherFieldEditor: NSTextView {
         if compositionEditDepth == 0 { onCompositionChange?(hasMarkedText(), string) }
     }
 
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        let action = item.action
+        if action == #selector(paste(_:))
+            || action == #selector(pasteAsPlainText(_:))
+            || action == #selector(pasteAsRichText(_:)) {
+            if !hasMarkedText(), shouldAcceptImagePaste(from: pasteboardForPaste()) {
+                return true
+            }
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !hasMarkedText() else { return super.performKeyEquivalent(with: event) }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.intersection([.command, .shift, .option, .control]) == [.command],
+           event.charactersIgnoringModifiers?.lowercased() == "v",
+           handlePasteShortcutIfNeeded() {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    func handlePasteShortcutIfNeeded() -> Bool {
+        attachPastedContent()
+    }
+
     override func paste(_ sender: Any?) {
         if attachPastedContent() { return }
         super.paste(sender)
@@ -195,11 +230,19 @@ final class LauncherFieldEditor: NSTextView {
         super.pasteAsRichText(sender)
     }
 
+    private func shouldAcceptImagePaste(from pasteboard: NSPasteboard) -> Bool {
+        guard canPasteImage?(pasteboard) == true else { return false }
+        // 搜索框为空时可直接贴图；剪贴板仅含图片（无纯文本，如系统截屏）时即使输入框有筛选词也直接贴图。
+        return string.isEmpty || pasteboard.string(forType: .string) == nil
+    }
+
     private func attachPastedContent() -> Bool {
-        guard string.isEmpty, !hasMarkedText() else { return false }
+        guard !hasMarkedText() else { return false }
         let pasteboard = pasteboardForPaste()
-        if onPasteImage?(pasteboard) == true { return true }
-        guard let text = pasteboard.string(forType: .string) else { return false }
+        if string.isEmpty || pasteboard.string(forType: .string) == nil {
+            if onPasteImage?(pasteboard) == true { return true }
+        }
+        guard string.isEmpty, let text = pasteboard.string(forType: .string) else { return false }
         return onPasteContent?(text) == true
     }
 }

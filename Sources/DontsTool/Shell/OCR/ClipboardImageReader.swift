@@ -9,21 +9,53 @@ enum ClipboardImageReader {
     private static let jpegFallbackThresholdBytes = 3 * 1024 * 1024
     private static let maxDimensionPixels = 3200
 
+    /// 零解码快速判断剪贴板是否包含可识别的图片（供 AppKit 菜单/⌘V 校验使用）。
+    static func hasImage(on pasteboard: NSPasteboard = .general) -> Bool {
+        guard let types = pasteboard.types, !types.isEmpty else { return false }
+        if types.contains(.fileURL),
+           let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
+            return urls.contains { isSupportedImageFileURL($0) }
+        }
+        if types.contains(.png) || types.contains(.tiff) {
+            return true
+        }
+        return types.contains { type in
+            guard let utType = UTType(type.rawValue) else { return false }
+            return utType.conforms(to: .image)
+        }
+    }
+
     static func readImage(from pasteboard: NSPasteboard = .general) -> AIImageAttachment? {
-        if let pngData = pasteboard.data(forType: .png),
-           let attachment = normalizeImageData(pngData, preferredMimeType: "image/png") {
-            return attachment
-        }
-        if let tiffData = pasteboard.data(forType: .tiff),
-           let attachment = normalizeImageData(tiffData, preferredMimeType: "image/png") {
-            return attachment
-        }
-        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
+        // 先检查文件 URL：既可避免 Finder 复制普通文件时误把文件图标 TIFF 当截图，也能对图片文件读取完整原图。
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
             for url in urls {
                 if let attachment = readImage(fromFileURL: url) {
                     return attachment
                 }
             }
+            if urls.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
+                return nil
+            }
+        }
+        if let pngData = pasteboard.data(forType: .png),
+           let attachment = normalizeImageData(pngData, preferredMimeType: "image/png") {
+            return attachment
+        }
+        if let types = pasteboard.types {
+            for type in types where type != .png && type != .tiff {
+                guard let utType = UTType(type.rawValue), utType.conforms(to: .image),
+                      let data = pasteboard.data(forType: type) else { continue }
+                let preferredMime = utType.preferredMIMEType ?? "image/png"
+                if let attachment = normalizeImageData(data, preferredMimeType: preferredMime) {
+                    return attachment
+                }
+            }
+        }
+        if let tiffData = pasteboard.data(forType: .tiff),
+           let attachment = normalizeImageData(tiffData, preferredMimeType: "image/png") {
+            return attachment
         }
         if let nsImage = NSImage(pasteboard: pasteboard),
            let tiff = nsImage.tiffRepresentation,
@@ -31,6 +63,13 @@ enum ClipboardImageReader {
             return attachment
         }
         return nil
+    }
+
+    private static func isSupportedImageFileURL(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        let ext = url.pathExtension.lowercased()
+        guard let utType = UTType(filenameExtension: ext) else { return false }
+        return utType.conforms(to: .image)
     }
 
     static func readImage(fromFileURL url: URL) -> AIImageAttachment? {

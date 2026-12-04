@@ -51,6 +51,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         fieldEditor.isFieldEditor = true
         fieldEditor.onPasteContent = { [weak self] text in self?.receiveContent(text) ?? false }
         fieldEditor.onPasteImage = { [weak self] pasteboard in self?.receiveImage(from: pasteboard) ?? false }
+        fieldEditor.canPasteImage = { pasteboard in ClipboardImageReader.hasImage(on: pasteboard) }
         fieldEditor.onCompositionChange = { [weak self] marked, text in
             guard let self else { return }
             if marked { model.suspendSearchForComposition() }
@@ -145,6 +146,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         }
         guard model.attachContent(text) else { return false }
         searchField.stringValue = ""
+        if !fieldEditor.string.isEmpty {
+            fieldEditor.string = ""
+        }
         searchField.setContentMode(true)
         return true
     }
@@ -156,6 +160,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             return true
         }
         searchField.stringValue = ""
+        if !fieldEditor.string.isEmpty {
+            fieldEditor.string = ""
+        }
         searchField.setContentMode(true)
         return true
     }

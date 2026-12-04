@@ -136,6 +136,80 @@ struct OCRPresentationTests {
         )
     }
 
+    @Test func pureScreenshotEnablesMenuValidationAndCmdVInLauncherAndQuickAI() async throws {
+        _ = NSApplication.shared
+        let pngData = try makeSampleScreenshotPNG()
+        let screenshotPB = NSPasteboard.withUniqueName()
+        defer { screenshotPB.releaseGlobally() }
+        screenshotPB.setData(pngData, forType: .png)
+
+        let pasteMenuItem = NSMenuItem(title: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let cmdV = try #require(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.command],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "v",
+            charactersIgnoringModifiers: "v",
+            isARepeat: false,
+            keyCode: 9
+        ))
+
+        // 1. 启动器纯文本字段编辑器：纯截图（无文本）必须放行「编辑 → 粘贴」校验并响应 ⌘V
+        let editor = LauncherFieldEditor()
+        editor.isFieldEditor = true
+        editor.isRichText = false
+        editor.importsGraphics = false
+        editor.pasteboardForPaste = { screenshotPB }
+        editor.canPasteImage = { ClipboardImageReader.hasImage(on: $0) }
+        var launcherPastedCount = 0
+        editor.onPasteImage = { pb in
+            guard ClipboardImageReader.readImage(from: pb) != nil else { return false }
+            launcherPastedCount += 1
+            return true
+        }
+        #expect(editor.validateUserInterfaceItem(pasteMenuItem))
+        #expect(editor.performKeyEquivalent(with: cmdV))
+        #expect(launcherPastedCount == 1)
+
+        // 即使输入框里已有筛选词，纯截图（剪贴板无文本）按 ⌘V 也应直接贴图
+        editor.string = "ocr"
+        #expect(editor.validateUserInterfaceItem(pasteMenuItem))
+        #expect(editor.performKeyEquivalent(with: cmdV))
+        #expect(launcherPastedCount == 2)
+
+        // 2. AI 快问输入框同样在纯截图下放行粘贴校验与 ⌘V
+        let composer = QuickAIComposerTextView()
+        composer.isRichText = false
+        composer.importsGraphics = false
+        composer.pasteboardForPaste = { screenshotPB }
+        var aiPastedCount = 0
+        composer.onPasteImage = { pb in
+            guard ClipboardImageReader.readImage(from: pb) != nil else { return false }
+            aiPastedCount += 1
+            return true
+        }
+        #expect(composer.validateUserInterfaceItem(pasteMenuItem))
+        #expect(composer.performKeyEquivalent(with: cmdV))
+        #expect(aiPastedCount == 1)
+
+        // 3. Finder 复制普通文本文件附带图标 TIFF 时，不应误识别为截图
+        let tempTextFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dontstool-paste-guard-\(UUID().uuidString).txt")
+        try "hello".write(to: tempTextFile, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tempTextFile) }
+        let filePB = NSPasteboard.withUniqueName()
+        defer { filePB.releaseGlobally() }
+        filePB.declareTypes([.fileURL, .tiff, .string], owner: nil)
+        filePB.writeObjects([tempTextFile as NSURL])
+        filePB.setData(pngData, forType: .tiff)
+        filePB.setString(tempTextFile.lastPathComponent, forType: .string)
+        #expect(!ClipboardImageReader.hasImage(on: filePB))
+        #expect(ClipboardImageReader.readImage(from: filePB) == nil)
+    }
+
     private func captureView<V: View>(
         _ rootView: V,
         size: NSSize,
