@@ -70,6 +70,70 @@ public struct LocalNoteContent: Codable, Equatable, Sendable {
         return LocalNoteContent(json: encoded, markdown: nextMarkdown, plainText: nextPlain)
     }
 
+    /// 在现有便笺末尾追加图片附件（可选时间戳与附带文字），保留已有富文本节点与图片。
+    public func appending(
+        imageRelativePath: String,
+        alt: String = "截图",
+        timestamp: String? = nil,
+        caption: String? = nil,
+        appendTrailingParagraph: Bool = true
+    ) -> LocalNoteContent {
+        let trimmedCaption = caption.map { Self.normalizeLineEndings($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        let safeAlt = alt.replacingOccurrences(of: "]", with: " ")
+
+        let existingRoot = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        var blocks = (existingRoot?["content"] as? [[String: Any]]) ?? []
+        let hasMeaningfulText = !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasMedia = json.contains("\"image\"")
+        if !hasMeaningfulText && !hasMedia {
+            blocks = []
+        }
+
+        var markdownParts: [String] = []
+        var plainParts: [String] = []
+
+        if let timestamp {
+            let stamp = "[\(timestamp)]"
+            blocks.append(Self.paragraphBlock(for: stamp))
+            markdownParts.append(stamp)
+            plainParts.append(stamp)
+        }
+
+        blocks.append([
+            "type": "image",
+            "attrs": [
+                "src": imageRelativePath,
+                "alt": safeAlt
+            ]
+        ])
+        markdownParts.append("![\(safeAlt)](\(imageRelativePath))")
+
+        if !trimmedCaption.isEmpty {
+            let lines = trimmedCaption.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            blocks.append(contentsOf: lines.map(Self.paragraphBlock(for:)))
+            markdownParts.append(lines.joined(separator: "\n\n"))
+            plainParts.append(trimmedCaption)
+        }
+
+        if appendTrailingParagraph {
+            blocks.append(["type": "paragraph"])
+        }
+
+        guard let encoded = Self.encodeDocument(blocks: blocks) else { return self }
+        let entryMarkdown = markdownParts.joined(separator: "\n\n")
+        let existingMarkdownTrimmed = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nextMarkdown = existingMarkdownTrimmed.isEmpty ? entryMarkdown : "\(markdown)\n\n\(entryMarkdown)"
+
+        let entryPlain = plainParts.joined(separator: "\n")
+        let nextPlain: String
+        if entryPlain.isEmpty {
+            nextPlain = plainText
+        } else {
+            nextPlain = hasMeaningfulText ? "\(plainText)\n\n\(entryPlain)" : entryPlain
+        }
+        return LocalNoteContent(json: encoded, markdown: nextMarkdown, plainText: nextPlain)
+    }
+
     private static func normalizeLineEndings(_ text: String) -> String {
         text.replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")

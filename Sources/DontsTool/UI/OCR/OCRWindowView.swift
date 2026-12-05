@@ -11,6 +11,7 @@ struct OCRWindowView: View {
     let onDropImageFile: (URL) -> Void
     let onOpenQuickAI: () -> Void
     let onOpenSettings: () -> Void
+    var onSaveToNote: ((_ includeText: Bool, _ createNew: Bool) -> Void)? = nil
 
     @State private var actualSizeZoom = false
     @State private var showRawMarkdown = false
@@ -350,6 +351,33 @@ struct OCRWindowView: View {
                     .disabled(session.image == nil)
                     .keyboardShortcut("r", modifiers: .command)
                     .help("重新识别 (⌘R)")
+                    .fixedSize()
+                }
+
+                if let onSaveToNote {
+                    Menu {
+                        Button("追加截图到今日速记") { onSaveToNote(false, false) }
+                        if session.hasOutput {
+                            Button("追加截图与识别结果到今日速记") { onSaveToNote(true, false) }
+                        }
+                        Divider()
+                        Button("截图存为新便笺") { onSaveToNote(false, true) }
+                        if session.hasOutput {
+                            Button("截图与识别结果存为新便笺") { onSaveToNote(true, true) }
+                        }
+                    } label: {
+                        Image(systemName: "note.text.badge.plus")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(session.image == nil ? Theme.tertiary : ToolTheme.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .tint(ToolTheme.secondary)
+                    .frame(width: 24, height: 22)
+                    .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                    .disabled(session.image == nil)
+                    .help("保存截图或识别结果到便笺")
                     .fixedSize()
                 }
 

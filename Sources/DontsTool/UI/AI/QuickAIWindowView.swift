@@ -1,6 +1,7 @@
 import AppKit
 import DontsToolCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class QuickAIWindowState: ObservableObject {
@@ -299,7 +300,7 @@ struct QuickAIWindowView: View {
                 systemPromptBanner(systemPrompt)
                     .frame(maxWidth: 480)
             }
-            Text("输入问题后按 ↵ 发送，⇧↵ 换行")
+            Text("输入问题后按 ↵ 发送，⇧↵ 换行，⌘V 可直接粘贴截图")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.secondary)
             Text("当前使用 \(session.activeModelDisplay) · 对话自动保存在本机")
@@ -576,6 +577,32 @@ struct QuickAIWindowView: View {
                         .strokeBorder(ToolTheme.border, lineWidth: 0.6)
                 )
 
+                Menu {
+                    Button("粘贴剪贴板截图 (⌘V)") {
+                        if let image = ClipboardImageReader.readImage(from: .general) {
+                            session.attachDraftImage(image)
+                        }
+                    }
+                    Button("从文件选择图片…") {
+                        chooseImageFileForComposer()
+                    }
+                } label: {
+                    Image(systemName: "photo.badge.plus")
+                        .font(.system(size: 13.5, weight: .regular))
+                        .foregroundStyle(ToolTheme.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .tint(ToolTheme.secondary)
+                .frame(width: 34, height: 34)
+                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(ToolTheme.border, lineWidth: 0.6)
+                )
+                .fixedSize()
+                .help("添加图片（粘贴剪贴板截图或从文件选择）")
+
                 if session.isStreaming {
                     Button {
                         session.stopStreaming()
@@ -624,6 +651,8 @@ struct QuickAIWindowView: View {
                 Spacer()
                 composerHint(key: "↵", label: "发送")
                 Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
+                composerHint(key: "⌘V", label: "贴图")
+                Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
                 composerHint(key: "⇧↵", label: "换行")
                 Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
                 composerHint(key: "esc", label: session.isStreaming ? "停止" : "关闭")
@@ -641,6 +670,21 @@ struct QuickAIWindowView: View {
         .padding(.top, 10)
         .padding(.bottom, 8)
         .background(ToolTheme.shell)
+    }
+
+    private func chooseImageFileForComposer() {
+        let panel = NSOpenPanel()
+        panel.title = "选择图片添加到对话"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            if let attachment = ClipboardImageReader.readImage(fromFileURL: url) {
+                session.attachDraftImage(attachment)
+            }
+        }
     }
 
     private func composerHint(key: String, label: String) -> some View {

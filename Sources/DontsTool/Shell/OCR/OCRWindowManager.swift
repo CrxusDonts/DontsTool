@@ -18,6 +18,7 @@ final class OCRWindowManager {
 
     var onOpenSettings: (() -> Void)?
     var onOpenQuickAI: ((QuickAIRequest) -> Void)?
+    var noteOpener: (any LocalNoteOpening)?
 
     convenience init(
         aiService: any AIChatServicing,
@@ -187,6 +188,28 @@ final class OCRWindowManager {
         onOpenSettings?()
     }
 
+    fileprivate func saveToNote(from session: OCRSession, includeText: Bool, createNew: Bool) {
+        guard let image = session.image else {
+            feedback.show("当前没有可保存的截图")
+            return
+        }
+        guard let noteOpener, settings.isProviderEnabled(ProviderID.notes.rawValue) else {
+            feedback.show("便笺已停用，请先在设置中启用")
+            return
+        }
+        let caption = includeText && session.hasOutput ? session.output : nil
+        if createNew {
+            noteOpener.createNote(withImageData: image.data, caption: caption)
+        } else {
+            do {
+                let record = try noteOpener.quickCapture(imageData: image.data, caption: caption)
+                feedback.show(caption == nil ? "已将截图记入「\(record.title)」" : "已将截图与识别结果记入「\(record.title)」")
+            } catch {
+                feedback.show(error.localizedDescription)
+            }
+        }
+    }
+
     fileprivate func didClose(_ controller: OCRWindowController) {
         controller.session.cancel()
         if activeController === controller {
@@ -253,6 +276,10 @@ final class OCRWindowController: NSWindowController, NSWindowDelegate, NSMenuIte
             },
             onOpenSettings: { [weak manager] in
                 manager?.openSettings()
+            },
+            onSaveToNote: { [weak manager, weak session] includeText, createNew in
+                guard let session else { return }
+                manager?.saveToNote(from: session, includeText: includeText, createNew: createNew)
             }
         )
         let hosting = NSHostingView(rootView: rootView)

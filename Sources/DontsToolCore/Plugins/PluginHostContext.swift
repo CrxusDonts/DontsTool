@@ -33,6 +33,7 @@ public final class PluginHostContext {
     public let openInTerminal: (@MainActor (URL) async throws -> Void)?
     public let openAI: (@MainActor (QuickAIRequest) -> Void)?
     public let openOCR: (@MainActor (OCRRequest) -> Void)?
+    public let readClipboardImage: (@MainActor () -> AIImageAttachment?)?
     public let hostVersion: String
 
     public init(
@@ -50,7 +51,8 @@ public final class PluginHostContext {
         openInTerminal: (@MainActor (URL) async throws -> Void)? = nil,
         hostVersion: String = AppInfo.version,
         openAI: (@MainActor (QuickAIRequest) -> Void)? = nil,
-        openOCR: (@MainActor (OCRRequest) -> Void)? = nil
+        openOCR: (@MainActor (OCRRequest) -> Void)? = nil,
+        readClipboardImage: (@MainActor () -> AIImageAttachment?)? = nil
     ) {
         self.settings = settings
         self.pluginSettings = pluginSettings
@@ -67,6 +69,7 @@ public final class PluginHostContext {
         self.hostVersion = hostVersion
         self.openAI = openAI
         self.openOCR = openOCR
+        self.readClipboardImage = readClipboardImage
     }
 
     public func resolveHostContext(for manifest: ResolvedPluginManifest? = nil) -> [String: String] {
@@ -177,22 +180,34 @@ public final class PluginHostContext {
             let rawSystem = effect.options?["systemPrompt"]?.trimmingCharacters(in: .whitespacesAndNewlines)
             let systemPrompt = (rawSystem?.isEmpty == false) ? rawSystem : nil
             let hasPrompt = !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let rawAttachImage = effect.options?["attachClipboardImage"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let wantsClipboardImage = (rawAttachImage == "true" || rawAttachImage == "1")
+            var attachedImages: [AIImageAttachment] = []
+            if wantsClipboardImage {
+                if let image = readClipboardImage?() {
+                    attachedImages = [image]
+                } else {
+                    feedback?.show("剪贴板暂无图片，可在 AI 窗口中按 ⌘V 粘贴截图")
+                }
+            }
+            let hasContent = hasPrompt || !attachedImages.isEmpty
             let autoSend: Bool
             if let rawAutoSend = effect.options?["autoSend"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
                 if rawAutoSend == "false" || rawAutoSend == "0" {
                     autoSend = false
                 } else {
-                    autoSend = hasPrompt
+                    autoSend = hasContent
                 }
             } else {
-                autoSend = hasPrompt
+                autoSend = hasContent
             }
             openAI?(QuickAIRequest(
                 title: title,
                 prompt: prompt,
                 systemPrompt: systemPrompt,
                 autoSend: autoSend,
-                consumerID: AIConsumerID.plugin(manifest.id)
+                consumerID: AIConsumerID.plugin(manifest.id),
+                images: attachedImages
             ))
         case "openOCR":
             try requirePermission(.openAI, for: manifest)

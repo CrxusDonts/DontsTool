@@ -47,7 +47,7 @@ struct OCRPresentationTests {
         let coordinator = SearchCoordinator(registry: ToolRegistry(providers: []), slowDelay: .zero)
         let model = LauncherPanelModel(coordinator: coordinator, hotKeyDisplay: "⌥⌥", contentProvider: contentProvider)
         #expect(model.attachImage(image))
-        #expect(model.items.count == 5)
+        #expect(model.items.count == 6)
 
         let folder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -115,7 +115,8 @@ struct OCRPresentationTests {
                 onCaptureRegion: {},
                 onDropImageFile: { _ in },
                 onOpenQuickAI: {},
-                onOpenSettings: {}
+                onOpenSettings: {},
+                onSaveToNote: { _, _ in }
             ),
             size: NSSize(width: 900, height: 580),
             appearance: .darkAqua,
@@ -128,7 +129,8 @@ struct OCRPresentationTests {
                 onCaptureRegion: {},
                 onDropImageFile: { _ in },
                 onOpenQuickAI: {},
-                onOpenSettings: {}
+                onOpenSettings: {},
+                onSaveToNote: { _, _ in }
             ),
             size: NSSize(width: 900, height: 580),
             appearance: .aqua,

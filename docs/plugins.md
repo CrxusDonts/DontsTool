@@ -308,7 +308,7 @@ com.example.my-plugin/
 | `revealInFinder` | 本地文件或目录绝对路径（支持 `~`） | `revealInFinder` |
 | `openInTerminal` | 本地文件或目录绝对路径（支持 `~`，在用户首选终端打开） | `openTerminal` |
 | `openApplication` | 本地 `.app` 绝对路径（支持 `~`） | `openApplication` |
-| `openAI` | 初始提问文本（也可放在 `options.prompt`）；可选通过 `options` 传入 `title`、`systemPrompt`、`autoSend`（`"true"` / `"false"`，默认非空 prompt 自动发送） | `openAI` |
+| `openAI` | 初始提问文本（也可放在 `options.prompt`）；可选通过 `options` 传入 `title`、`systemPrompt`、`autoSend`（`"true"` / `"false"`，默认非空内容自动发送）与 `attachClipboardImage`（`"true"` / `"1"`，读取当前剪贴板截图一并带入对话） | `openAI` |
 | `openOCR` | 唤起宿主原生 OCR 识图工作台或执行离线快速识字；通过 `options` 传入 `source`（`clipboard` / `capture` / `file` / `empty`）、`engine`（`ai` / `local`）、`mode`（`text` / `markdown` / `translate`）、`autoCopy`、`immediateCopyOnly`，当 `source == "file"` 时图片路径放 `value` 或 `options.path` | `openAI` |
 | `prefill` | 回填到启动器搜索框的文本 | `prefill` |
 | `toast` | 显示 Toast 提示文案 | `toast` |

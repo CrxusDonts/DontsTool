@@ -46,6 +46,15 @@ final class LocalNoteWindowManager: LocalNoteOpening {
         }
     }
 
+    func createNote(withImageData data: Data, caption: String? = nil) {
+        do {
+            let record = try store.create(imageData: data, caption: caption)
+            open(record)
+        } catch {
+            showError(error.localizedDescription)
+        }
+    }
+
     @discardableResult
     func quickCapture(_ text: String) throws -> LocalNoteRecord {
         let dailyTitle = LocalNoteStore.dailyNoteTitle()
@@ -55,6 +64,21 @@ final class LocalNoteWindowManager: LocalNoteOpening {
             _ = existing.session.flush()
         }
         let record = try store.appendQuickCapture(text)
+        if let openController = controllers[record.id] {
+            openController.session.syncExternalUpdate(record)
+        }
+        return record
+    }
+
+    @discardableResult
+    func quickCapture(imageData data: Data, caption: String? = nil) throws -> LocalNoteRecord {
+        let dailyTitle = LocalNoteStore.dailyNoteTitle()
+        if let existing = controllers.values.first(where: {
+            !$0.session.isTrashed && !$0.session.record.titleIsAutomatic && $0.session.record.title == dailyTitle
+        }) {
+            _ = existing.session.flush()
+        }
+        let record = try store.appendQuickCapture(imageData: data, caption: caption)
         if let openController = controllers[record.id] {
             openController.session.syncExternalUpdate(record)
         }

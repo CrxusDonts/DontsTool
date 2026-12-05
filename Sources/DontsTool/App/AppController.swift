@@ -82,6 +82,7 @@ final class AppController {
         self.selectionTranslation = selectionTranslation
         let noteWindows = LocalNoteWindowManager(store: notes)
         self.noteWindows = noteWindows
+        ocrWindows.noteOpener = noteWindows
         let cloudSync = CloudSyncCoordinator(
             settings: settings,
             websites: websites,
@@ -169,7 +170,10 @@ final class AppController {
             noteOpener: noteWindows,
             openAI: openAI,
             clipboard: clipboard,
-            openOCR: openOCR
+            openOCR: openOCR,
+            revealFile: { url in
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
         )
         let panel = LauncherPanelController(
             registry: registry,
@@ -199,7 +203,8 @@ final class AppController {
             openInTerminal: openInTerminal,
             hostVersion: AppInfo.version,
             openAI: openAI,
-            openOCR: openOCR
+            openOCR: openOCR,
+            readClipboardImage: { ClipboardImageReader.readImage(from: .general) }
         )
         let pluginManager = PluginManager(
             bundledDirectory: Bundle.main.resourceURL?.appendingPathComponent("BundledPlugins", isDirectory: true),

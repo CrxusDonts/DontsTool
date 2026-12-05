@@ -93,6 +93,79 @@ public final class LocalNoteStore: ObservableObject {
         return String(format: "速记 · %04d-%02d-%02d", year, month, day)
     }
 
+    public static func screenshotNoteTitle(for date: Date = Date(), calendar: Calendar = .current) -> String {
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let year = components.year ?? 1970
+        let month = components.month ?? 1
+        let day = components.day ?? 1
+        let hour = components.hour ?? 0
+        let minute = components.minute ?? 0
+        return String(format: "截图 · %04d-%02d-%02d %02d:%02d", year, month, day, hour, minute)
+    }
+
+    @discardableResult
+    public func create(
+        title: String? = nil,
+        imageData: Data,
+        alt: String = "截图",
+        caption: String? = nil,
+        timestamp: String? = nil,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) throws -> LocalNoteRecord {
+        try storageValidator.validateDirectory(rootURL)
+        let format = try storageValidator.validateImage(imageData)
+        let id = UUID()
+        let directory = rootURL.appendingPathComponent(id.uuidString, isDirectory: true)
+        guard !storageValidator.pathExists(directory) else { throw LocalNoteError.unsafePath }
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: false)
+        do {
+            let assets = directory.appendingPathComponent("assets", isDirectory: true)
+            try storageValidator.ensureDirectory(assets)
+            let relativePath = "assets/\(UUID().uuidString).\(format.fileExtension)"
+            let target = directory.appendingPathComponent(relativePath)
+            guard !storageValidator.pathExists(target) else { throw LocalNoteError.unsafePath }
+            try imageData.write(to: target, options: .atomic)
+
+            let content = LocalNoteContent.empty.appending(
+                imageRelativePath: relativePath,
+                alt: alt,
+                timestamp: timestamp,
+                caption: caption
+            )
+            let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let trimmedCaption = caption?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let resolvedTitle: String
+            let isAutomatic: Bool
+            if !trimmedTitle.isEmpty {
+                resolvedTitle = String(trimmedTitle.prefix(80))
+                isAutomatic = false
+            } else if !trimmedCaption.isEmpty {
+                resolvedTitle = automaticTitle(trimmedCaption)
+                isAutomatic = true
+            } else {
+                resolvedTitle = Self.screenshotNoteTitle(for: now, calendar: calendar)
+                isAutomatic = false
+            }
+
+            let record = LocalNoteRecord(
+                id: id,
+                title: resolvedTitle,
+                titleIsAutomatic: isAutomatic,
+                createdAt: now,
+                updatedAt: now,
+                content: content
+            )
+            _ = try storageValidator.validateContent(content, in: directory)
+            try storageValidator.writeRecord(record, in: directory)
+            insertActiveNote(record)
+            return record
+        } catch {
+            try? fileManager.removeItem(at: directory)
+            throw error
+        }
+    }
+
     @discardableResult
     public func appendQuickCapture(_ text: String, now: Date = Date(), calendar: Calendar = .current) throws -> LocalNoteRecord {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,6 +179,44 @@ public final class LocalNoteStore: ObservableObject {
         }
         let initial = LocalNoteContent.empty.appending(entry: trimmed, timestamp: timeString)
         return try create(title: dailyTitle, content: initial)
+    }
+
+    @discardableResult
+    public func appendQuickCapture(
+        imageData: Data,
+        alt: String = "截图",
+        caption: String? = nil,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) throws -> LocalNoteRecord {
+        _ = try storageValidator.validateImage(imageData)
+        let components = calendar.dateComponents([.hour, .minute], from: now)
+        let timeString = String(format: "%02d:%02d", components.hour ?? 0, components.minute ?? 0)
+        let dailyTitle = Self.dailyNoteTitle(for: now, calendar: calendar)
+        if let existing = notes.first(where: { !$0.titleIsAutomatic && $0.title == dailyTitle }) {
+            let asset = try importImage(imageData, for: existing.id)
+            let updated = existing.content.appending(
+                imageRelativePath: asset.relativePath,
+                alt: alt,
+                timestamp: timeString,
+                caption: caption
+            )
+            do {
+                return try updateContent(existing.id, content: updated)
+            } catch {
+                try? fileManager.removeItem(at: noteDirectory(existing.id).appendingPathComponent(asset.relativePath))
+                throw error
+            }
+        }
+        return try create(
+            title: dailyTitle,
+            imageData: imageData,
+            alt: alt,
+            caption: caption,
+            timestamp: timeString,
+            now: now,
+            calendar: calendar
+        )
     }
 
     public func note(_ id: UUID) -> LocalNoteRecord? { notes.first { $0.id == id } }
