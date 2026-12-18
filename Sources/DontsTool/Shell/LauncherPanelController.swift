@@ -88,7 +88,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         model.clearContent()
         searchField.stringValue = ""
         searchField.setContentMode(false)
-        updatePanelHeight()
+        updatePanelHeight(animated: false)
         let origin = panelOrigin()
 
         refreshSearch()
@@ -220,6 +220,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             onExecute: { [weak self] index, secondary in
                 self?.execute(at: index, secondary: secondary)
             },
+            onExecutePinned: { [weak self] index in
+                self?.executePinned(at: index)
+            },
             onExecuteAction: { [weak self] index in
                 self?.executeAction(at: index)
             },
@@ -258,8 +261,13 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         }
     }
 
-    private func updatePanelHeight() {
-        let targetHeight = LauncherPanelLayout.preferredHeight(for: model, currentHeight: panel.frame.height)
+    private func updatePanelHeight(animated: Bool = true) {
+        let visibleHeight = targetScreen()?.visibleFrame.height
+        let targetHeight = LauncherPanelLayout.preferredHeight(
+            for: model,
+            currentHeight: panel.frame.height,
+            visibleFrameHeight: visibleHeight
+        )
         let currentFrame = panel.frame
         let deltaHeight = targetHeight - currentFrame.height
         guard abs(deltaHeight) >= 1 else { return }
@@ -272,8 +280,17 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             height: targetHeight
         )
         transitionDriver.adjustOrigin(deltaY: deltaY)
-        panel.setFrame(nextFrame, display: true, animate: false)
-        panel.contentView?.frame = NSRect(origin: .zero, size: nextFrame.size)
+        if animated && isVisible && !Motion.reduceMotion && !transitionDriver.isDisplayLinked {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Motion.panelHeightMorph
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+                context.allowsImplicitAnimation = true
+                panel.animator().setFrame(nextFrame, display: true)
+            }
+        } else {
+            panel.setFrame(nextFrame, display: true, animate: false)
+            panel.contentView?.frame = NSRect(origin: .zero, size: nextFrame.size)
+        }
     }
 
     private func wireSearchField() {
@@ -284,7 +301,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             if self.model.isActionPanelOpen {
                 self.model.moveActionSelection(by: -1)
             } else {
-                self.model.moveSelection(by: -1)
+                self.model.moveVertical(by: -1)
             }
         }
         searchField.onMoveDown = { [weak self] in
@@ -292,8 +309,36 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             if self.model.isActionPanelOpen {
                 self.model.moveActionSelection(by: 1)
             } else {
-                self.model.moveSelection(by: 1)
+                self.model.moveVertical(by: 1)
             }
+        }
+        searchField.onMoveHorizontal = { [weak self] delta in
+            guard let self else { return false }
+            guard self.searchField.stringValue.isEmpty else { return false }
+            return self.model.moveHorizontal(by: delta)
+        }
+        searchField.onJumpSection = { [weak self] delta in
+            self?.model.jumpSection(by: delta)
+        }
+        searchField.onQuickShortcut = { [weak self] number in
+            guard let self else { return false }
+            if self.model.isActionPanelOpen {
+                guard let actionIndex = self.model.quickActionIndex(forShortcutNumber: number) else {
+                    return false
+                }
+                self.executeAction(at: actionIndex)
+                return true
+            }
+            guard let listIndex = self.model.quickListIndex(forShortcutNumber: number) else {
+                return false
+            }
+            self.execute(at: listIndex, secondary: false)
+            return true
+        }
+        searchField.onExitKeywordScopeOnBackspace = { [weak self] in
+            guard let self, self.model.isInEmptyArgumentKeywordScope else { return false }
+            self.clearQuery()
+            return true
         }
         searchField.onConfirm = { [weak self] in
             guard let self else { return }
@@ -313,19 +358,21 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         }
         searchField.onCancel = { [weak self] in
             guard let self else { return }
-            if self.model.isActionPanelOpen {
-                self.model.closeActionPanel()
-            } else if self.model.attachedContent != nil {
-                if !self.searchField.stringValue.isEmpty {
-                    self.clearQuery()
-                } else if self.model.isContentPreviewExpanded {
-                    self.model.collapseContentPreview()
-                } else {
-                    self.clearContent()
-                }
-            } else {
+            switch self.model.handleEscape() {
+            case .closedActionPanel, .collapsedContentPreview:
+                break
+            case .clearedAttachmentFilterQuery, .clearedQuery:
+                self.resetSearchFieldText(contentMode: self.model.attachedContent != nil)
+            case .clearedAttachment:
+                self.resetSearchFieldText(contentMode: false)
+            case .dismissPanel:
                 self.hide()
             }
+        }
+        searchField.onPopToRoot = { [weak self] in
+            guard let self else { return }
+            self.model.popToRoot()
+            self.resetSearchFieldText(contentMode: false)
         }
         searchField.onOpenSettings = { [weak self] in
             guard let self else { return }
@@ -336,13 +383,32 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         searchField.onShowActions = { [weak self] in self?.model.toggleActionPanel() }
         searchField.onCopyFilePath = { [weak self] in
             guard let self, !self.model.isActionPanelOpen else { return false }
-            return self.copyFilePath(at: self.model.selectedIndex)
+            guard let item = self.model.selectedItem else { return false }
+            return self.copyFilePath(for: item)
         }
-        searchField.onToggleContentPreview = { [weak self] in
-            guard let self, self.model.attachedContent != nil, !self.model.isActionPanelOpen else { return false }
-            self.model.toggleContentPreview()
-            return true
+        let tabHandler: () -> Bool = { [weak self] in
+            guard let self else { return false }
+            switch self.model.handleTab() {
+            case .toggledContentPreview:
+                return true
+            case .prefillKeyword(let keywordQuery):
+                self.prefill(keywordQuery)
+                return true
+            case .none:
+                return false
+            }
         }
+        searchField.onTab = tabHandler
+        searchField.onToggleContentPreview = tabHandler
+    }
+
+    private func resetSearchFieldText(contentMode: Bool) {
+        searchField.stringValue = ""
+        if !fieldEditor.string.isEmpty {
+            fieldEditor.string = ""
+        }
+        searchField.setContentMode(contentMode)
+        panel.makeFirstResponder(searchField)
     }
 
     private func keywordRoute(for query: String) -> KeywordRoute? {
@@ -355,7 +421,13 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
     }
 
     private func executeSelected(secondary: Bool) {
-        execute(at: model.selectedIndex, secondary: secondary)
+        guard let item = model.selectedItem else { return }
+        execute(item: item, secondary: secondary)
+    }
+
+    private func executePinned(at index: Int) {
+        guard let item = model.pinnedApp(at: index) else { return }
+        execute(item: item, secondary: false)
     }
 
     private func executeSelectedAction() {
@@ -370,13 +442,25 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
     }
 
     private func execute(at index: Int, secondary: Bool) {
-        guard let item = model.item(at: index),
-              let action = secondary ? (item.fileAction(.reveal) ?? item.secondaryAction) : item.primaryAction else { return }
+        guard let item = model.item(at: index) else { return }
+        execute(item: item, secondary: secondary)
+    }
+
+    private func execute(item: SearchItem, secondary: Bool) {
+        guard let action = secondary ? (item.fileAction(.reveal) ?? item.secondaryAction) : item.primaryAction else { return }
         execute(action)
     }
 
     private func copyFilePath(at index: Int) -> Bool {
-        guard let action = model.item(at: index)?.fileAction(.copyPath) else { return false }
+        guard let item = model.item(at: index) else { return false }
+        return copyFilePath(for: item)
+    }
+
+    private func copyFilePath(for item: SearchItem) -> Bool {
+        guard let action = item.fileAction(.copyPath)
+            ?? item.actions.first(where: { $0.id == "app.copyPath" || $0.id.hasSuffix(".copyPath") }) else {
+            return false
+        }
         execute(action)
         return true
     }
@@ -407,7 +491,19 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
                 }
             }
         case .keepPanelOpen:
-            run(action)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await action.run()
+                    if self.isVisible,
+                       self.model.attachedContent == nil,
+                       action.id == "app.togglePin" || action.id == "notes.pin" || action.id == "notes.trash" {
+                        self.refreshSearch()
+                    }
+                } catch {
+                    self.toast.show(error.localizedDescription)
+                }
+            }
         }
     }
 
@@ -422,14 +518,20 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         }
     }
 
-    private func panelOrigin() -> NSPoint {
+    private func targetScreen() -> NSScreen? {
+        if isVisible, let screen = panel.screen {
+            return screen
+        }
         let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return panel.frame.origin }
+        return NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens.first
+    }
+
+    private func panelOrigin() -> NSPoint {
+        guard let visible = targetScreen()?.visibleFrame else { return panel.frame.origin }
         let size = panel.frame.size
         let origin = NSPoint(
             x: visible.midX - size.width / 2,
-            y: visible.maxY - visible.height * 0.18 - size.height
+            y: visible.maxY - visible.height * 0.16 - size.height
         )
         return origin
     }

@@ -31,15 +31,16 @@ struct LauncherPresentationTests {
         defer { defaults.removePersistentDomain(forName: defaultsName) }
         let settings = SettingsStore(defaults: defaults)
         let content = ContentActionProvider(settings: settings, toolOpener: PresentationTools(),
-            urlOpener: PresentationURLs(), feedback: PresentationFeedback())
+            urlOpener: PresentationURLs(), feedback: PresentationFeedback(), clipboard: PresentationClipboard())
         let provider = PresentationProvider()
         let coordinator = SearchCoordinator(registry: ToolRegistry(providers: [provider]), slowDelay: .zero)
         let model = LauncherPanelModel(coordinator: coordinator, hotKeyDisplay: "⌥⌥", contentProvider: content)
         model.submit("")
-        try await until { model.items.count == 6 }
+        try await until { model.pinnedApps.count == 4 && model.items.count == 2 }
         let field = SearchField()
         try capture(model, field: field, settings: settings, name: "launcher-dark", appearance: .darkAqua)
         try capture(model, field: field, settings: settings, name: "launcher-light", appearance: .aqua)
+        model.moveVertical(by: 1)
         model.openActionPanel()
         try capture(model, field: field, settings: settings, name: "launcher-actions", appearance: .darkAqua)
         #expect(model.attachContent("{\"name\": \"DontsTool\", \"ready\": true}"))
@@ -47,6 +48,9 @@ struct LauncherPresentationTests {
         try capture(model, field: field, settings: settings, name: "launcher-content", appearance: .darkAqua)
         model.toggleContentPreview()
         try capture(model, field: field, settings: settings, name: "launcher-content-expanded", appearance: .darkAqua)
+        #expect(model.attachContent("SGVsbG8sIERvbnRzVG9vbCE="))
+        #expect(model.attachedContent?.base64DecodedPreview == "Hello, DontsTool!")
+        try capture(model, field: field, settings: settings, name: "launcher-content-base64", appearance: .aqua)
         model.clearContent()
         field.setContentMode(false)
         field.stringValue = "file README"
@@ -170,31 +174,37 @@ struct LauncherPresentationTests {
         let field = SearchField()
 
         model.submit("")
-        try await until { model.items.count == 12 }
-        let homeHeight = LauncherPanelLayout.preferredHeight(for: model)
+        try await until { model.pinnedApps.count == 4 && model.items.count == 8 }
+        let homeHeight = LauncherPanelLayout.preferredHeight(for: model, visibleFrameHeight: 1000)
         #expect(homeHeight >= Metrics.minPanelHeight)
-        #expect(homeHeight < 300)
+        #expect(homeHeight <= Metrics.maxPanelHeight)
+        #expect(homeHeight > 420)
+        #expect(LauncherPanelLayout.preferredHeight(for: model, visibleFrameHeight: 700) == 476)
 
         try capture(model, field: field, settings: settings, name: "launcher-home-compact-light", appearance: .aqua, height: homeHeight)
         try capture(model, field: field, settings: settings, name: "launcher-home-compact-dark", appearance: .darkAqua, height: homeHeight)
 
-        // Composing Chinese IME keeps current height instead of bouncing.
+        // Composing Chinese IME keeps current height and preserves items/pinnedApps instead of bouncing.
         model.suspendSearchForComposition()
-        #expect(LauncherPanelLayout.preferredHeight(for: model, currentHeight: homeHeight) == homeHeight)
+        #expect(LauncherPanelLayout.preferredHeight(for: model, currentHeight: homeHeight, visibleFrameHeight: 1000) == homeHeight)
+        #expect(model.pinnedApps.count == 4)
+        #expect(model.items.count == 8)
 
-        // Restoring query and opening Action Palette with many actions ensures enough vertical room.
-        model.submit("")
-        try await until { model.items.count == 12 }
+        // Opening Action Stack drawer on a single-row result expands height using 36pt per action row.
+        model.submit("compact-drawer")
+        try await until { model.items.count == 1 }
+        let compactResultHeight = LauncherPanelLayout.preferredHeight(for: model, visibleFrameHeight: 1000)
         model.openActionPanel()
-        let paletteHeight = LauncherPanelLayout.preferredHeight(for: model, currentHeight: homeHeight)
-        #expect(paletteHeight >= homeHeight)
-        #expect(paletteHeight <= Metrics.panelSize.height)
+        let paletteHeight = LauncherPanelLayout.preferredHeight(for: model, currentHeight: compactResultHeight, visibleFrameHeight: 1000)
+        #expect(paletteHeight > compactResultHeight)
+        #expect(paletteHeight >= Metrics.headerHeight + 20 + 42 + 6 * Metrics.drawerRowHeight + Metrics.footerHeight)
+        #expect(paletteHeight <= Metrics.maxPanelHeight)
         model.closeActionPanel()
 
-        // Large search result lists cap cleanly at Metrics.panelSize.height.
+        // Large search result lists cap cleanly at Metrics.maxPanelHeight (620pt).
         model.submit("many")
-        try await until { model.items.count == 10 }
-        #expect(LauncherPanelLayout.preferredHeight(for: model) == Metrics.panelSize.height)
+        try await until { model.items.count == 14 }
+        #expect(LauncherPanelLayout.preferredHeight(for: model, visibleFrameHeight: 1000) == Metrics.maxPanelHeight)
     }
 
     @Test func transitionDriverAdjustOriginShiftsDestinationWhileInFlight() async throws {
@@ -257,11 +267,20 @@ struct LauncherPresentationTests {
 
     func search(_ context: SearchContext) async -> [SearchItem] {
         if context.query == "many" {
-            return (1...10).map { i in
+            return (1...14).map { i in
                 SearchItem(providerID: id, group: .file, title: "Result \(i)", subtitle: "/tmp/file-\(i)",
                     icon: .symbol(name: "doc", tint: .gray), score: Double(100 - i), canonicalKey: "many:\(i)",
                     actions: [ItemAction(id: "open.\(i)", title: "打开") {}])
             }
+        }
+        if context.query == "compact-drawer" {
+            return [
+                SearchItem(providerID: id, group: .app, title: "Safari", subtitle: "/Applications",
+                    icon: .application(path: "/Applications/Safari.app"), score: 500, canonicalKey: "compact-drawer",
+                    actions: (1...6).map { idx in
+                        ItemAction(id: "drawer.\(idx)", title: "操作 \(idx)", symbol: "circle") {}
+                    })
+            ]
         }
         let apps: [(String, String)] = [
             ("Antigravity", "/Applications/Safari.app"),
@@ -304,6 +323,10 @@ private enum PresentationError: Error { case timeout }
 @MainActor private final class PresentationTools: ToolOpening { func openTool(_ request: ToolOpenRequest) {} }
 @MainActor private final class PresentationURLs: URLOpening { func open(_ url: URL) throws {} }
 @MainActor private final class PresentationFeedback: FeedbackProviding { func show(_ message: String) {} }
+@MainActor private final class PresentationClipboard: ClipboardProviding {
+    func readString() -> String? { nil }
+    func writeString(_ string: String) {}
+}
 @MainActor private final class PresentationPrefill: QueryPrefilling { func prefill(_ query: String) {} }
 
 @MainActor private final class PresentationProvider: ToolProvider {

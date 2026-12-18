@@ -5,20 +5,29 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
     var onCompositionBegin: (() -> Void)?
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
+    var onMoveHorizontal: ((Int) -> Bool)?
+    var onJumpSection: ((Int) -> Void)?
+    var onQuickShortcut: ((Int) -> Bool)?
+    var onExitKeywordScopeOnBackspace: (() -> Bool)?
     var onConfirm: (() -> Void)?
     var onSecondaryConfirm: (() -> Void)?
     var onCancel: (() -> Void)?
+    var onPopToRoot: (() -> Void)?
     var onOpenSettings: (() -> Void)?
     var onRescan: (() -> Void)?
     var onShowActions: (() -> Void)?
     var onCopyFilePath: (() -> Bool)?
+    var onTab: (() -> Bool)?
     var onToggleContentPreview: (() -> Bool)?
+
+    private static let defaultPlaceholder = "搜索应用、工具、网址或直接输入算式…"
+    private static let contentPlaceholder = "筛选可用操作…"
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         delegate = self
         placeholderAttributedString = NSAttributedString(
-            string: "搜索应用、工具、网址…",
+            string: Self.defaultPlaceholder,
             attributes: [
                 .foregroundColor: Theme.tertiaryNS,
                 .font: NSFont.systemFont(ofSize: 17, weight: .regular)
@@ -35,7 +44,7 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
         (cell as? NSSearchFieldCell)?.searchButtonCell = nil
         (cell as? NSSearchFieldCell)?.cancelButtonCell = nil
         setAccessibilityLabel("搜索")
-        setAccessibilityHelp("输入应用名或工具关键词；file 加文件名搜索文件；文件结果支持 ⌘回车定位、⌘⇧C 复制路径；上下箭头选择，回车执行，⌘K 查看操作，esc 关闭")
+        setAccessibilityHelp("输入应用名、算式或关键词；空查询左右键切换常用胶囊，Tab 补全关键词或展开预览，⌘1–9 直达执行，⌘K 查看操作，esc 分层返回")
     }
 
     required init?(coder: NSCoder) {
@@ -44,7 +53,7 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
 
     func setContentMode(_ enabled: Bool) {
         placeholderAttributedString = NSAttributedString(
-            string: enabled ? "筛选可用操作…" : "搜索应用、工具、网址…",
+            string: enabled ? Self.contentPlaceholder : Self.defaultPlaceholder,
             attributes: [.foregroundColor: Theme.tertiaryNS, .font: NSFont.systemFont(ofSize: 17)]
         )
     }
@@ -52,11 +61,52 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard !isComposing else { return super.performKeyEquivalent(with: event) }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags.intersection([.command, .shift, .option, .control]) == [.command, .shift],
-           event.charactersIgnoringModifiers?.lowercased() == "c", !isComposing,
-           onCopyFilePath?() == true { return true }
-        guard flags.contains(.command) else {
+        let activeModifiers = flags.intersection([.command, .shift, .option, .control])
+
+        if activeModifiers == [.command, .shift],
+           event.charactersIgnoringModifiers?.lowercased() == "c",
+           onCopyFilePath?() == true {
+            return true
+        }
+
+        if activeModifiers == [.control] {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "n":
+                onMoveDown?()
+                return true
+            case "p":
+                onMoveUp?()
+                return true
+            default:
+                break
+            }
+        }
+
+        guard activeModifiers == [.command] || flags.contains(.command) else {
             return super.performKeyEquivalent(with: event)
+        }
+
+        if activeModifiers == [.command] {
+            switch event.keyCode {
+            case 126: // ⌘↑
+                onJumpSection?(-1)
+                return true
+            case 125: // ⌘↓
+                onJumpSection?(1)
+                return true
+            case 53: // ⌘⎋
+                onPopToRoot?()
+                return true
+            default:
+                break
+            }
+
+            if let chars = event.charactersIgnoringModifiers,
+               chars.count == 1,
+               let number = Int(chars),
+               (1...9).contains(number) {
+                return onQuickShortcut?(number) == true
+            }
         }
 
         switch event.charactersIgnoringModifiers?.lowercased() {
@@ -70,7 +120,7 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
             onRescan?()
             return true
         case "v":
-            if flags.intersection([.command, .shift, .option, .control]) == [.command],
+            if activeModifiers == [.command],
                let editor = currentEditor() as? LauncherFieldEditor,
                editor.handlePasteShortcutIfNeeded() {
                 return true
@@ -87,23 +137,58 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
             return
         }
 
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if modifiers == [.control] {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "n":
+                onMoveDown?()
+                return
+            case "p":
+                onMoveUp?()
+                return
+            default:
+                break
+            }
+        }
+
         switch event.keyCode {
-        case 126:
-            onMoveUp?()
-        case 125:
-            onMoveDown?()
-        case 36:
-            if event.modifierFlags.contains(.command) {
+        case 123: // ←
+            if modifiers.isEmpty, onMoveHorizontal?(-1) == true { return }
+            super.keyDown(with: event)
+        case 124: // →
+            if modifiers.isEmpty, onMoveHorizontal?(1) == true { return }
+            super.keyDown(with: event)
+        case 126: // ↑ / ⌘↑
+            if modifiers == [.command] {
+                onJumpSection?(-1)
+            } else {
+                onMoveUp?()
+            }
+        case 125: // ↓ / ⌘↓
+            if modifiers == [.command] {
+                onJumpSection?(1)
+            } else {
+                onMoveDown?()
+            }
+        case 36: // Return
+            if modifiers.contains(.command) {
                 onSecondaryConfirm?()
             } else {
                 onConfirm?()
             }
-        case 53:
-            onCancel?()
-        case 48:
-            if onToggleContentPreview?() != true {
-                super.keyDown(with: event)
+        case 53: // Esc / ⌘⎋
+            if modifiers == [.command] {
+                onPopToRoot?()
+            } else {
+                onCancel?()
             }
+        case 51: // Backspace
+            if modifiers.isEmpty, isCursorAtEndWithoutSelection, onExitKeywordScopeOnBackspace?() == true {
+                return
+            }
+            super.keyDown(with: event)
+        case 48: // Tab
+            _ = handleTabAction()
         default:
             super.keyDown(with: event)
         }
@@ -119,15 +204,44 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
             || (currentEditor() as? LauncherFieldEditor)?.isUpdatingComposition == true
     }
 
+    private var isCursorAtEndWithoutSelection: Bool {
+        guard let editor = currentEditor() as? NSTextView else { return true }
+        guard !editor.hasMarkedText() else { return false }
+        let selection = editor.selectedRange()
+        return selection.length == 0 && selection.location == (editor.string as NSString).length
+    }
+
+    private func handleTabAction() -> Bool {
+        if let onTab {
+            return onTab()
+        }
+        return onToggleContentPreview?() == true
+    }
+
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         guard !textView.hasMarkedText(), !isComposing else { return false }
+        let currentFlags = NSApp.currentEvent?.modifierFlags.intersection([.command, .shift, .option, .control]) ?? []
         switch commandSelector {
+        case #selector(NSResponder.moveLeft(_:)):
+            guard currentFlags.isEmpty else { return false }
+            return onMoveHorizontal?(-1) == true
+        case #selector(NSResponder.moveRight(_:)):
+            guard currentFlags.isEmpty else { return false }
+            return onMoveHorizontal?(1) == true
         case #selector(NSResponder.moveUp(_:)):
             onMoveUp?()
             return true
         case #selector(NSResponder.moveDown(_:)):
             onMoveDown?()
             return true
+        case #selector(NSResponder.deleteBackward(_:)):
+            let selection = textView.selectedRange()
+            guard currentFlags.isEmpty,
+                  selection.length == 0,
+                  selection.location == (textView.string as NSString).length else {
+                return false
+            }
+            return onExitKeywordScopeOnBackspace?() == true
         case #selector(NSResponder.insertNewline(_:)):
             if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
                 onSecondaryConfirm?()
@@ -136,10 +250,15 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
             }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
-            onCancel?()
+            if currentFlags == [.command] {
+                onPopToRoot?()
+            } else {
+                onCancel?()
+            }
             return true
         case #selector(NSResponder.insertTab(_:)):
-            return onToggleContentPreview?() == true
+            _ = handleTabAction()
+            return true
         default:
             return false
         }

@@ -139,7 +139,7 @@ final class AppController {
             feedback: toast,
             openInTerminal: openInTerminal
         )
-        let websiteProvider = WebsiteShortcutProvider(store: websites, opener: SystemURLOpener(), feedback: toast, prefill: prefiller)
+        let websiteProvider = WebsiteShortcutProvider(store: websites, opener: SystemURLOpener(), feedback: toast, prefill: prefiller, usage: usage)
         let openAI: @MainActor (QuickAIRequest) -> Void = { [weak quickAIWindows] request in
             quickAIWindows?.open(request)
         }
@@ -381,6 +381,7 @@ final class AppController {
         observeRefresh(searchEngines.$configuration, panel: panel)
         observeRefresh(appIndex.$apps, panel: panel)
         observeRefresh(settings.$applicationSortOrder, panel: panel)
+        observeRefresh(settings.$pinnedAppBundleIDs, panel: panel)
         toolWindows.onDocumentsChanged = { [weak panel] in panel?.refreshSearch() }
     }
 
