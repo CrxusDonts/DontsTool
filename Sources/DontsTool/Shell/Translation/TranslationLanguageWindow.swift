@@ -129,7 +129,7 @@ final class TranslationLanguagePreparation: ObservableObject {
     }
 }
 
-private struct TranslationLanguagePreparationView: View {
+struct TranslationLanguagePreparationView: View {
     @ObservedObject var model: TranslationLanguagePreparation
     let close: () -> Void
 
@@ -137,30 +137,42 @@ private struct TranslationLanguagePreparationView: View {
         let request = model.request
         VStack(alignment: .leading, spacing: 16) {
             Label("系统翻译语言包", systemImage: "character.bubble")
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Theme.ink)
             Text("\(languageName(model.source)) → \(languageName(model.target))")
-                .font(.headline)
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(Theme.ink)
             Text("语言包下载需要网络和系统确认。准备完成后，翻译在本机进行，无需 API 密钥。")
-                .font(.callout).foregroundStyle(Theme.secondary)
+                .font(.callout)
+                .foregroundStyle(Theme.secondary)
             HStack(spacing: 8) {
                 if model.isPreparing { ProgressView().controlSize(.small) }
-                Text(model.status).font(.callout).textSelection(.enabled)
+                Text(model.status)
+                    .font(.callout)
+                    .foregroundStyle(Theme.text)
+                    .textSelection(.enabled)
             }.frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
-            HStack {
-                if model.isPreparing { Button("取消准备") { model.cancel() } }
+            HStack(spacing: 8) {
+                if model.isPreparing {
+                    Button("取消准备") { model.cancel() }
+                        .buttonStyle(FogSecondaryButtonStyle())
+                }
                 Spacer()
-                Button("关闭", action: close).keyboardShortcut(.cancelAction)
+                Button("关闭", action: close)
+                    .buttonStyle(FogSecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
                 Button(model.isReady ? "重新检查" : "准备语言包") { model.prepare() }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction).disabled(model.isPreparing)
+                    .buttonStyle(FogInkButtonStyle(isEnabled: !model.isPreparing))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.isPreparing)
             }
         }
         .padding(24)
         .frame(width: 460, height: 280)
         .foregroundStyle(Theme.ink)
-        .background(Theme.panelSolid)
-        .tint(Theme.accent)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
         .translationTask(request?.configuration) { session in
             guard let request else { return }
             await model.run(session: AppleLanguagePreparingSession(session), requestID: request.id)

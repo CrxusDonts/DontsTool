@@ -156,7 +156,7 @@ struct LauncherPresentationTests {
         defer { panel.close() }
         var driver: PanelTransitionDriver? = PanelTransitionDriver()
         driver?.show(panel: panel, at: NSPoint(x: 180, y: 180))
-        weak var source = driver?.displayLink
+        weak let source = driver?.displayLink
         panel.orderOut(nil)
         driver = nil
         #expect(source == nil)

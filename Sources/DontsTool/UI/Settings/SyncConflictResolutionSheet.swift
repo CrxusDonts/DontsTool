@@ -81,7 +81,7 @@ struct SyncConflictResolutionSheet: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text("解决同步冲突 · \(conflict.displayTitle)")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 SettingsBadge(text: "云端 rev \(conflict.remoteRevision)", tone: .warning)

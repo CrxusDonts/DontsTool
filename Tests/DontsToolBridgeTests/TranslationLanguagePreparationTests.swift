@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @Suite("Translation language preparation generations", .serialized)
@@ -68,6 +70,30 @@ struct TranslationLanguagePreparationTests {
         #expect(!model.isPreparing)
         #expect(session.prepareCount == 1)
         #expect(session.cancelCount == 0)
+    }
+
+    @Test func rendersFogStackPreparationWindowInBothAppearances() throws {
+        _ = NSApplication.shared
+        let model = TranslationLanguagePreparation(target: "zh-Hans")
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let directory = root.appendingPathComponent("build/selection-previews")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            let size = NSSize(width: 460, height: 280)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let view = NSHostingView(rootView: TranslationLanguagePreparationView(model: model, close: {}))
+            window.contentView = view
+            window.appearance = NSAppearance(named: appearance)
+            view.frame = NSRect(origin: .zero, size: size)
+            view.layoutSubtreeIfNeeded()
+            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: directory.appendingPathComponent("language-preparation-\(name).png"))
+        }
     }
 
     private func until(_ condition: @MainActor () -> Bool) async throws {

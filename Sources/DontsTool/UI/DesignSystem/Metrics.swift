@@ -16,8 +16,8 @@ enum Metrics {
     static let pinnedPillHeight: CGFloat = 36
     static let pinnedPillSpacing: CGFloat = 8
     static let pinnedMaxCount = 6
-    static let attachmentBarHeight: CGFloat = 76
-    static let attachmentExpandedHeight: CGFloat = 196
+    static let attachmentBarHeight: CGFloat = 84
+    static let attachmentExpandedHeight: CGFloat = 204
     static let footerHeight: CGFloat = 30
     static let emptyStateHeight: CGFloat = 168
     static let panelHorizontalInset: CGFloat = 16

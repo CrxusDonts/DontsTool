@@ -294,13 +294,9 @@ private struct PinnedAppStripView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Text(settings.applicationSortOrder.displayName)
-                            .font(Theme.monoCaptionFont)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 8.5, weight: .semibold))
-                    }
-                    .foregroundStyle(Theme.secondary)
+                    Text("\(settings.applicationSortOrder.displayName) ⌄")
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)

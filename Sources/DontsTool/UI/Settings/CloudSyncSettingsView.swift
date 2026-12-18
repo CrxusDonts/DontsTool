@@ -344,7 +344,7 @@ private struct SyncConfigHistorySheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("配置覆盖历史快照")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 Text("每类配置保留最近 10 份")
