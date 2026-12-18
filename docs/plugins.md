@@ -6,22 +6,22 @@
 
 ### 1. 官方插件源与一键安装
 
-打开 DontsTool 的 **设置 → 插件**，顶部显示当前已安装的插件列表，下方展示已订阅的插件源。
+打开 DontsTool 的 **设置 → 工具与插件**，顶部通过分段控件切换「已安装插件」「插件市场」与「内置工具」。当已拉取目录中存在兼容的新版本时，侧栏与「已安装插件」分段会显示可更新数量角标（仅基于内存中已拉取的目录实时计算，不会在启动或后台主动联网）。
 
-应用默认内置官方插件仓库 [CrxusDonts/DontsTool-Plugins](https://github.com/CrxusDonts/DontsTool-Plugins)。首次打开「插件」页时会自动拉取目录，包含以下插件：
+应用默认内置官方插件仓库 [CrxusDonts/DontsTool-Plugins](https://github.com/CrxusDonts/DontsTool-Plugins)。首次打开「工具与插件」页时会自动拉取目录，包含以下插件：
 
 | 插件 ID | 名称 | 触发关键词 | 运行模式 | 备注与系统授权 |
 | --- | --- | --- | --- | --- |
-| `com.donts.quick-ai` | AI 快问 | `ai`、`ask`、`问` | `daemon` | 需宿主 `≥ 0.4.0`；申请 `openAI` 与 `prefill` 权限，启用后自动注册到「设置 → 模型服务 → 场景绑定」，复用宿主模型配置唤醒原生流式对话窗口 |
+| `com.donts.quick-ai` | AI 快问 | `ai`、`ask`、`问` | `daemon` | 需宿主 `≥ 0.4.0`；申请 `openAI` 与 `prefill` 权限，启用后自动注册到「设置 → AI 与翻译 → 场景绑定」，复用宿主模型配置唤醒原生流式对话窗口 |
 | `com.donts.ocr` | OCR 识图 | `ocr`、`识图` | `daemon` | 需宿主 `≥ 0.5.0`；申请 `openAI` 与 `prefill` 权限，支持剪贴板截图、区域框选截屏与本地图片路径，提供 AI 视觉（纯文本 / Markdown / 翻译）与 Apple Vision 本地离线双引擎 |
-| `com.donts.kill-process` | 结束进程 | `kill`、`kp`、`进程` | `daemon` | 自动排除宿主与自身 PID，支持 `:端口` 查找 |
-| `com.donts.idea-projects` | IDEA 项目 | `idea` | `daemon` | 读取本机 JetBrains 最近项目 XML，支持本地目录路径 |
-| `com.donts.file-search` | 文件搜索 | `file` | `oneshot` | 调用 `/usr/bin/mdfind`；检索受保护目录可按需授「完全磁盘访问」 |
+| `com.donts.kill-process` | 结束进程 | `kill`、`kp`、`进程` | `daemon` | 自动排除宿主与自身 PID，支持 `:端口` 与精确 PID 即时查找及原地连续结束 |
+| `com.donts.idea-projects` | IDEA 项目 | `idea` | `daemon` | 读取本机 JetBrains 最近项目 XML，支持本地目录路径与自定义 IDE 路径 |
+| `com.donts.file-search` | 文件搜索 | `file` | `daemon` | 调用 `/usr/bin/mdfind`；支持自定义搜索范围与声明式空参数引导；检索受保护目录可按需授「完全磁盘访问」 |
 | `com.donts.chrome` | Google Chrome | `chrome`、`ch`、`tab`、`tabs`、`bm`、`书签`、`标签页` | `daemon` | 读取/控制标签页需 macOS「自动化」权限；拒绝后书签与历史仍可用 |
 | `com.donts.terminal-finder` | 终端与访达 | `tf`、`ft`、`term`、`终端` | `daemon` | 读取访达或 iTerm2 / 系统终端状态需 macOS「自动化」权限 |
-| `com.example.hello-sidecar` | Hello Sidecar 示例 | `hello` | `oneshot` | Python 示例插件，非官方推荐项，可按需单独安装 |
+| `com.example.hello-sidecar` | Hello Sidecar 示例 | `hello` | `oneshot` | Python 示例插件，非官方推荐项，演示 `instant` 分组、`preferences`（`string`/`select`/`boolean`）与 `refresh` 回调 |
 
-在官方插件源卡片顶部点击「安装全部推荐插件」，可以一次性校验并安装全部 6 个官方插件；也可以在列表中逐条点击「安装」或「更新」。
+在「插件市场」的官方精选横幅中点击「一键安装全部推荐」，可以一次性校验并安装全部 7 个官方推荐插件；也可以在列表中按关键词、状态或分类筛选，逐条点击「安装」或「更新」。
 
 ### 2. 添加自定义 GitHub 插件源
 
@@ -93,7 +93,8 @@ com.example.my-plugin/
   "id": "com.example.hello-sidecar",
   "name": "Hello Sidecar",
   "version": "1.0.0",
-  "description": "演示外部 Sidecar 插件：支持快速输出与回调动作",
+  "description": "演示外部 Sidecar 插件：支持快速输出、结构化偏好与回调动作",
+  "category": "example",
   "minHostVersion": "0.2.14",
   "keywords": ["hello"],
   "supportsGlobalSearch": false,
@@ -101,12 +102,18 @@ com.example.my-plugin/
   "phase": "slow",
   "runsOnEmptyArgument": true,
   "priority": 30,
+  "emptyQueryHint": {
+    "title": "输入任意内容体验 Sidecar 协议",
+    "subtitle": "回车复制问候语，按 ⌘↵ 触发回调原地刷新",
+    "example": "hello 世界",
+    "examples": ["hello 世界", "hello Fog Stack"]
+  },
   "homeEntry": {
     "canonicalKey": "hello:entry",
     "title": "Hello Sidecar",
     "subtitle": "输入 hello 加内容体验外部插件协议",
     "symbol": "puzzlepiece.extension",
-    "tint": "teal",
+    "tint": "oat",
     "score": 820
   },
   "runtime": {
@@ -125,8 +132,26 @@ com.example.my-plugin/
       "key": "greeting",
       "type": "string",
       "title": "默认问候语",
+      "description": "拼接在输入内容前的问候前缀",
+      "placeholder": "你好",
       "required": false,
       "defaultValue": "你好"
+    },
+    {
+      "key": "style",
+      "type": "select",
+      "title": "输出风格",
+      "defaultValue": "friendly",
+      "options": [
+        { "value": "friendly", "label": "友好" },
+        { "value": "formal", "label": "正式" }
+      ]
+    },
+    {
+      "key": "uppercase",
+      "type": "boolean",
+      "title": "英文转大写",
+      "defaultValue": "false"
     }
   ]
 }
@@ -141,21 +166,23 @@ com.example.my-plugin/
 | `name` | 是 | 插件显示名称 |
 | `version` | 是 | 语义化版本号（如 `1.0.0`），用于更新比较 |
 | `description` | 否 | 简短介绍，展示在设置页 |
+| `category` | 否 | 插件分类标识，建议使用 `"ai"` / `"developer"` / `"system"` / `"productivity"` / `"example"`（未声明归类为其他） |
 | `minHostVersion` | 否 | 最低兼容的 DontsTool 版本（如 `0.2.14` 或 `0.3.0`），不满足时拒绝安装和加载 |
 | `keywords` | 是 | 非空触发关键词数组（自动转小写并去重）；若与用户自定义网址或搜索引擎冲突，用户自定义优先 |
 | `supportsGlobalSearch` | 否 | 默认 `false`；是否参与无关键词的全局搜索（建议保持 `false`，改用 `globalAliases` 做声明式发现） |
-| `globalAliases` | 否 | 全局搜索别名列表；命中时由宿主直接展示 `homeEntry`，不唤醒子进程 |
+| `globalAliases` | 否 | 全局搜索别名列表；命中时由宿主直接展示 `homeEntry` 不唤醒子进程，采用分级计分：精确匹配 `2600`（触发精确上浮置顶）、前缀匹配 `1800`、模糊匹配 `1350` |
 | `phase` | 否 | `"slow"`（默认）或 `"fast"`；多数插件建议 `"slow"` |
 | `runsOnEmptyArgument` | 否 | 默认 `false`；用户输入关键词后未跟参数（如 `kill `）时是否触发查询 |
 | `priority` | 否 | 优先级；外部用户插件会被钳制在 `1...50`（默认 `30`），不会压过内置核心工具 |
 | `icon` | 否 | 包内相对路径图标 |
+| `emptyQueryHint` | 否 | 关键词作用域空参数引导声明：`title`（必填）、可选 `subtitle`、`example`（单条示例）与 `examples`（示例查询数组），列表为空时展示引导卡与可点击示例胶囊 |
 | `homeEntry` | 否 | 声明式首页/全局发现入口：`canonicalKey`、`title`、可选 `subtitle`、`symbol`、`image`、`tint`、`score`（默认 `850`） |
 | `runtime.mode` | 是 | `"oneshot"`（每次请求启动新进程）或 `"daemon"`（长驻进程复用，自动按空闲回收和崩溃重启） |
 | `runtime.command` | 是 | 启动命令数组，例如 `["bin/my-plugin"]` 或 `["/usr/bin/env", "python3", "bin/run"]`（不经过 shell） |
 | `runtime.timeoutMs` | 否 | 单次请求超时毫秒数，钳制在 `100...2000`，默认 `1500` |
 | `runtime.idleTimeoutSec` | 否 | `daemon` 模式空闲退出秒数，钳制在 `10...3600`，默认 `300` |
 | `permissions` | 否 | 插件申请的宿主权限列表（见下表） |
-| `preferences` | 否 | 可配置项声明：`key`、`type`（`"string"` 或 `"secret"`）、`title`、`required`、`defaultValue`；`"secret"` 类型存在钥匙串 `plugin.<pluginID>.<key>` 且需声明 `secrets` 权限 |
+| `preferences` | 否 | 可配置项声明：`key`、`type`（`"string"`、`"secret"`、`"boolean"` 或 `"select"`）、`title`、可选 `description`、`placeholder`、`required`、`defaultValue`、`multiline`、`options`（`[{ "value", "label" }]`，`select` 缺选项时自动降级为 `"string"`）；`"boolean"` 以 `"true"`/`"false"` 字符串传给插件；`"secret"` 存于钥匙串 `plugin.<pluginID>.<key>` 且需声明 `secrets` 权限 |
 
 注意：外部用户插件不允许声明 `legacyProviderID` 或在 `runtime.command` 中使用 `$HOST_HELPERS/`，校验时会直接拒绝。
 
@@ -171,11 +198,11 @@ com.example.my-plugin/
 | `revealInFinder` | 在访达中显示 | `effect.kind == "revealInFinder"` |
 | `openTerminal` | 在首选终端打开 | `effect.kind == "openInTerminal"` |
 | `openApplication` | 启动本机应用 | `effect.kind == "openApplication"` |
-| `openAI` | 调用宿主 AI 对话窗口 | `effect.kind == "openAI"`；声明此权限并启用插件后自动注册到「设置 → 模型服务 → 场景绑定」按插件独立绑定模型，仅由宿主直连大模型，不向插件暴露 API 密钥 |
+| `openAI` | 调用宿主 AI 对话窗口 | `effect.kind == "openAI"` / `"openOCR"`；声明此权限并启用插件后自动注册到「设置 → AI 与翻译 → 场景绑定」按插件独立绑定模型，仅由宿主直连大模型，不向插件暴露 API 密钥 |
 | `prefill` | 回填搜索框 | `effect.kind == "prefill"` 及 `homeEntry` 回填关键词 |
 | `toast` | 显示通知提示 | `effect.kind == "toast"` 或响应附带 `toast` 文案 |
 | `secrets` | 读取插件专用钥匙串密钥 | 注入 `type == "secret"` 的 `preferences` |
-| `refresh` | 刷新当前搜索结果 | 动作执行后附带 `refresh: true` |
+| `refresh` | 刷新当前搜索结果 | 动作执行后附带 `refresh: true` 或 `effect.kind == "refreshSearch"` |
 
 ### 4. NDJSON over stdio 协议（JSON-RPC 2.0）
 
@@ -255,11 +282,15 @@ com.example.my-plugin/
 
 关键字段枚举：
 
-- `item.group`：可选，默认 `"tool"`，支持 `"tool"`、`"file"`、`"shortcut"`、`"web"`。文件搜索类插件返回 `"file"` 即可进入原生文件分组。
+- `item.group`：可选，默认 `"tool"`，支持 **`"instant"`**（即时结果，置顶优先分组，适合精确 PID/端口、路径识别、直接提问主项）、`"tool"`、`"file"`、`"shortcut"`、`"web"`。文件搜索类插件返回 `"file"` 即可进入原生文件分组。
 - `item.icon.kind`：`"symbol"`（SF Symbols 名称）、`"glyph"`（短文字）、`"application"`（`.app` 路径）、`"file"`（本地文件路径，取系统文件图标）、`"image"`（包内相对路径图片）。
-- `tint`（用于 `icon` 与 `badge`）：`blue`、`sky`、`teal`、`green`、`amber`、`orange`、`red`、`purple`、`indigo`、`gray`。
-- `action.presentation`：`"dismissThenRun"`（默认，关闭面板后执行）、`"openWindow"`、`"keepPanelUntilComplete"`（执行完毕再关闭，出错时留在面板）、`"keepPanelOpen"`（保持面板打开，配合 `refresh: true` 可原地刷新）。
-- `action.fileAction`：可选，`"reveal"` 或 `"copyPath"`；配合 `group: "file"` 可启用文件行右侧定位按钮和 `⌘⇧C` 复制路径快捷键。
+- `tint`（用于 `icon`、`badge` 与 `homeEntry`）：
+  - **Fog Stack 有机色名**（不区分大小写，兼容连字符/下划线）：`sage`（离线/活跃上下文）、`oat`（提醒/书签/待配置）、`milkTea`（`milk-tea` / `milk_tea`，次级暖色）、`blush`（高危/告警）、`mist`（网络/检索/开发/AI 在线）、`fog`（中性冷雾）；
+  - **兼容旧 10 色名**：`blue`/`sky`/`indigo`（自动映射到 Mist）、`green`/`teal`（映射到 Sage）、`amber`（映射到 Oat）、`orange`（映射到 Milk Tea）、`red`/`purple`（映射到 Blush）、`gray`（中性冷雾）；
+  - **向下兼容发射建议**：若插件需兼容 `≤ v0.6.0` 旧宿主，建议在 JSON 中发射标准兼容色名（`sky`/`green`/`amber`/`red`/`gray`），新旧宿主均可准确渲染不退化。
+- `action.presentation`：`"dismissThenRun"`（默认，关闭面板后执行）、`"openWindow"`、`"keepPanelUntilComplete"`（执行完毕再关闭，出错时留在面板）、`"keepPanelOpen"`（保持面板打开，配合 `refresh: true` 原地刷新且视口不跳回顶部）。
+- `action.refreshesResults`：可选布尔值；声明该动作执行后会原地刷新搜索结果，宿主据此在 `⌘K` 动作抽屉精确显示 `↻` 标尺（`prefill` 与静态提示动作默认 `false`，不再误标 `↻`）。当 `effect.refresh == true`、`effect.kind == "refreshSearch"`，或兼容旧版 `keepPanelOpen` + `callback: true` 且已声明 `refresh` 权限时自动视为 `true`。
+- `action.fileAction` 与 `⌘⇧C`：可选 `"reveal"`、`"copyPath"` 或 `"copyURL"`；配合 `group: "file"` 启用文件行右侧定位按钮。此外动作声明 `fileAction: "copyURL"` 或动作 ID 以 `.copyPath` / `.copyURL` 结尾时，同样可响应 `⌘⇧C` 并在 `⌘K` 抽屉显示 `⌘⇧C` 键帽。
 
 #### `execute` 回调动作
 
@@ -312,6 +343,7 @@ com.example.my-plugin/
 | `openOCR` | 唤起宿主原生 OCR 识图工作台或执行离线快速识字；通过 `options` 传入 `source`（`clipboard` / `capture` / `file` / `empty`）、`engine`（`ai` / `local`）、`mode`（`text` / `markdown` / `translate`）、`autoCopy`、`immediateCopyOnly`，当 `source == "file"` 时图片路径放 `value` 或 `options.path` | `openAI` |
 | `prefill` | 回填到启动器搜索框的文本 | `prefill` |
 | `toast` | 显示 Toast 提示文案 | `toast` |
+| `refreshSearch` | 触发原地刷新当前搜索结果（别名 `refresh`，无需 `value`） | `refresh` |
 
 `PluginActionEffectDTO` 支持可选字段 `options: { "<key>": "<value>" }`（字符串键值字典），供 `openAI` 等带扩展参数的宿主动作使用，不影响既有动作的向后兼容。
 
@@ -338,11 +370,18 @@ com.example.my-plugin/
       "downloadURL": "https://github.com/owner/repo/releases/download/v1.0.0/com.example.my-plugin-1.0.0-macos.dontsplugin.zip",
       "subpath": "plugins/com.example.my-plugin",
       "sha256": "<64位小写SHA-256>",
-      "official": false
+      "official": false,
+      "category": "productivity",
+      "keywords": ["demo", "示例"],
+      "symbol": "sparkles",
+      "tint": "sky",
+      "permissions": ["clipboard.write", "toast"]
     }
   ]
 }
 ```
+
+扩展可选元数据字段（均向后兼容，旧目录缺省时可正常解码）：`category`（分类标识）、`keywords`（触发关键词预览）、`symbol`（SF Symbol 名称）、`tint`（Fog 有机色名或兼容色名）、`permissions`（字符串数组，仅用于市场卡片预览权限概况；实际安装审批仍严格以校验过 SHA-256 的包内 `manifest.json` 为唯一信任源）。
 
 打包建议：
 
@@ -353,4 +392,4 @@ com.example.my-plugin/
 ### 6. 参考实现
 
 - 最小 Python 示例插件：[docs/examples/plugins/hello-sidecar/](examples/plugins/hello-sidecar/)
-- 官方生产插件集合（含共享 Swift SDK、6 个官方插件、打包脚本与 Release CI）：[CrxusDonts/DontsTool-Plugins](https://github.com/CrxusDonts/DontsTool-Plugins)
+- 官方生产插件集合（含共享 Swift SDK、7 个官方插件、打包脚本与 Release CI）：[CrxusDonts/DontsTool-Plugins](https://github.com/CrxusDonts/DontsTool-Plugins)

@@ -20,6 +20,14 @@ public enum EscapeOutcome: Equatable, Sendable {
     case dismissPanel
 }
 
+public enum LauncherEmptyPresentation: Equatable, Sendable {
+    case none
+    case loading(providerName: String?)
+    case emptyQueryHint(EmptyQueryHint)
+    case error(ProviderStatusNotice)
+    case noMatches
+}
+
 /// 启动器面板的交互状态：顶部常用应用胶囊、单列结果分组、跨区键盘焦点、状态栏与 Toast。
 /// 视图只读取这里的发布状态，窗口行为仍由 AppKit 壳层负责。
 @MainActor
@@ -35,10 +43,18 @@ public final class LauncherPanelModel: ObservableObject {
     @Published public private(set) var pinnedApps: [SearchItem] = []
     @Published public private(set) var items: [SearchItem] = []
     @Published public private(set) var status: SearchCoordinator.Status = .idle
+    @Published public private(set) var statusNotice: ProviderStatusNotice?
     @Published public private(set) var isComposing = false
     @Published public private(set) var focusTarget: LauncherFocusTarget = .list(0)
     @Published public private(set) var lastPinnedIndex = 0
     @Published public private(set) var selectedIndex = 0
+    /// 仅当本次列表更新由新查询焦点重置或从空列表首次填充触发时为 `true`；
+    /// `keepPanelOpen` 原地刷新（如杀进程/关标签）时为 `false`，UI 据此保持视口不跳回顶部。
+    @Published public private(set) var shouldResetScrollToTop = true
+    /// 每次需要滚回列表顶部时自增，便于视图精准监听重置事件。
+    @Published public private(set) var scrollResetToken = 0
+    /// 每次结果列表替换完成时自增，便于视图结合 `shouldResetScrollToTop` 与 `selectedItem?.id` 处理滚动锚定。
+    @Published public private(set) var listRefreshToken = 0
     @Published public private(set) var progressMessage: String?
     @Published public private(set) var toastMessage: String?
     @Published public private(set) var queryRoute: KeywordRoute?
@@ -64,6 +80,7 @@ public final class LauncherPanelModel: ObservableObject {
     private var searchInterval: Performance.Interval?
     private var submittedQuery: String?
     private var shouldResetFocus = true
+    private var resolvedKeywordRoute: KeywordRoute?
     private let contentProvider: ContentActionProvider?
     private var contentText: String?
 
@@ -123,6 +140,74 @@ public final class LauncherPanelModel: ObservableObject {
 
     public var showsEmptyState: Bool {
         !isComposing && items.isEmpty && pinnedApps.isEmpty && !status.isSearching
+    }
+
+    public var showsLoadingPlaceholder: Bool {
+        !isComposing && items.isEmpty && pinnedApps.isEmpty && status.isSearching
+    }
+
+    public var searchingProviderName: String? {
+        switch status {
+        case .searchingPlugin(let name):
+            name
+        case .searchingFiles:
+            "文件搜索"
+        case .idle, .message:
+            nil
+        }
+    }
+
+    /// 当前关键词作用域（参数为空，如 `file` 或 `file `）对应 Provider 声明的空参数引导。
+    public var activeEmptyQueryHint: EmptyQueryHint? {
+        guard !isComposing, attachedContent == nil,
+              let route = queryRoute ?? resolvedKeywordRoute else {
+            return nil
+        }
+        let trimmed = queryText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard trimmed == route.keyword.lowercased() else {
+            return nil
+        }
+        return coordinator.emptyQueryHint(for: route.providerID)
+    }
+
+    /// 列表为空且非搜索态时的插件/工具错误或超时状态，用于渲染 Blush/Oat 错误空态卡。
+    public var pluginErrorNotice: ProviderStatusNotice? {
+        guard showsEmptyState, attachedContent == nil,
+              case .message(let message) = status else {
+            return nil
+        }
+        if let statusNotice {
+            return statusNotice
+        }
+        let route = queryRoute ?? resolvedKeywordRoute
+        return ProviderStatusNotice(
+            kind: SearchCoordinator.inferNoticeKind(
+                from: message,
+                isPlugin: route?.providerID.hasPrefix("plugin.") == true
+            ),
+            message: message,
+            providerID: route?.providerID
+        )
+    }
+
+    /// 统一的空列表呈现状态：区分慢速加载占位、声明式空参引导、插件错误/超时与普通无匹配。
+    public var emptyPresentation: LauncherEmptyPresentation {
+        guard !isComposing, items.isEmpty, pinnedApps.isEmpty else {
+            return .none
+        }
+        if status.isSearching {
+            return .loading(providerName: searchingProviderName)
+        }
+        if attachedContent != nil {
+            return .noMatches
+        }
+        if let notice = pluginErrorNotice {
+            return .error(notice)
+        }
+        if let hint = activeEmptyQueryHint {
+            return .emptyQueryHint(hint)
+        }
+        return .noMatches
     }
 
     /// 光标处于「关键词 + 空白」作用域空参数态时，Backspace 可一步退回首页。
@@ -238,6 +323,7 @@ public final class LauncherPanelModel: ObservableObject {
         isComposing = true
         closeActionPanel()
         status = .idle
+        statusNotice = nil
     }
 
     public var expandedContentPreview: (text: String, truncated: Bool)? {
@@ -270,6 +356,7 @@ public final class LauncherPanelModel: ObservableObject {
         contentText = text
         queryText = ""
         queryRoute = nil
+        resolvedKeywordRoute = nil
         submittedQuery = nil
         shouldResetFocus = true
         submit("")
@@ -288,6 +375,7 @@ public final class LauncherPanelModel: ObservableObject {
         contentText = nil
         queryText = ""
         queryRoute = nil
+        resolvedKeywordRoute = nil
         submittedQuery = nil
         shouldResetFocus = true
         submit("")
@@ -303,11 +391,12 @@ public final class LauncherPanelModel: ObservableObject {
         contentText = nil
         queryText = ""
         queryRoute = nil
+        resolvedKeywordRoute = nil
         submittedQuery = nil
         shouldResetFocus = true
         closeActionPanel()
         // Drop closures retaining the source before starting asynchronous search.
-        replaceResults(pinned: [], list: [], status: .idle, resetFocus: true)
+        replaceResults(pinned: [], list: [], status: .idle, statusNotice: nil, resetFocus: true)
         submit("")
         return true
     }
@@ -320,6 +409,9 @@ public final class LauncherPanelModel: ObservableObject {
     public func updateQueryRoute(_ route: KeywordRoute?) {
         guard queryRoute != route else { return }
         queryRoute = route
+        if route == nil {
+            resolvedKeywordRoute = nil
+        }
     }
 
     public func updateHotKeyDisplay(_ display: String) {
@@ -500,6 +592,7 @@ public final class LauncherPanelModel: ObservableObject {
         if !queryText.isEmpty {
             queryText = ""
             queryRoute = nil
+            resolvedKeywordRoute = nil
             submittedQuery = nil
             shouldResetFocus = true
             submit("")
@@ -516,6 +609,7 @@ public final class LauncherPanelModel: ObservableObject {
         contentText = nil
         queryText = ""
         queryRoute = nil
+        resolvedKeywordRoute = nil
         submittedQuery = nil
         shouldResetFocus = true
         submit("")
@@ -584,14 +678,36 @@ public final class LauncherPanelModel: ObservableObject {
             Performance.end(searchInterval)
             self.searchInterval = nil
         }
+        resolvedKeywordRoute = update.keywordRoute
         let reset = shouldResetFocus
         shouldResetFocus = false
+
+        // 同查询原地刷新（如 keepPanelOpen 杀进程/关标签）进入慢速插件阶段时，
+        // 保留既有列表与 focusTarget 避免白屏闪烁及焦点重置，待慢速结果返回后原地替换。
+        if !reset, update.status.isSearching, update.items.isEmpty, !self.items.isEmpty {
+            self.status = update.status
+            self.statusNotice = nil
+            return
+        }
+
         if isDefaultList {
             let pinned = update.items.filter { $0.group == .app }
             let list = update.items.filter { $0.group != .app }
-            replaceResults(pinned: pinned, list: list, status: update.status, resetFocus: reset)
+            replaceResults(
+                pinned: pinned,
+                list: list,
+                status: update.status,
+                statusNotice: update.statusNotice,
+                resetFocus: reset
+            )
         } else {
-            replaceResults(pinned: [], list: update.items, status: update.status, resetFocus: reset)
+            replaceResults(
+                pinned: [],
+                list: update.items,
+                status: update.status,
+                statusNotice: update.statusNotice,
+                resetFocus: reset
+            )
         }
     }
 
@@ -599,11 +715,21 @@ public final class LauncherPanelModel: ObservableObject {
         pinned: [SearchItem],
         list: [SearchItem],
         status: SearchCoordinator.Status,
+        statusNotice: ProviderStatusNotice? = nil,
         resetFocus: Bool
     ) {
+        let wasListEmpty = self.items.isEmpty
         self.pinnedApps = pinned
         self.items = list
         self.status = status
+        self.statusNotice = (status == .idle || status.isSearching) ? nil : statusNotice
+
+        let shouldScrollTop = resetFocus || (wasListEmpty && !list.isEmpty)
+        self.shouldResetScrollToTop = shouldScrollTop
+        if shouldScrollTop {
+            self.scrollResetToken += 1
+        }
+        self.listRefreshToken += 1
 
         if resetFocus {
             if isDefaultList, !pinned.isEmpty {

@@ -653,4 +653,185 @@ struct SidecarProviderTests {
         #expect(host.resolveHostContext(for: quickAIManifest)["aiConfigured"] == "false")
         #expect(host.resolveHostContext(for: reviewerManifest)["aiConfigured"] == "true")
     }
+
+    @Test func scoresGlobalAliasesWithExactPrefixAndFuzzyTiers() async throws {
+        let (settings, pluginSettings, defaults, suite) = makeStores()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let transport = MockPluginTransport()
+        let host = PluginHostContext(settings: settings, pluginSettings: pluginSettings)
+        let manifest = makeManifest(
+            id: "com.donts.kill-process",
+            keywords: ["kill", "kp"],
+            globalAliases: ["kill", "kill process", "进程"]
+        )
+        let provider = SidecarProvider(manifest: manifest, host: host, transport: transport)
+
+        let exact = await provider.search(SearchContext(rawQuery: "kill", mode: .global))
+        #expect(exact.count == 1)
+        #expect(exact[0].score == 2600)
+
+        let prefix = await provider.search(SearchContext(rawQuery: "ki", mode: .global))
+        #expect(prefix.count == 1)
+        #expect(prefix[0].score == 1800)
+
+        let fuzzy = await provider.search(SearchContext(rawQuery: "kpr", mode: .global))
+        #expect(fuzzy.count == 1)
+        #expect(fuzzy[0].score == 1350)
+
+        #expect(transport.requests.isEmpty)
+    }
+
+    @Test func distinguishesRefreshesResultsFromPrefillAndSupportsRefreshSearchEffect() async throws {
+        let (settings, pluginSettings, defaults, suite) = makeStores()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let prefiller = MockPrefiller()
+        var refreshCount = 0
+        let transport = MockPluginTransport()
+        transport.setHandler { method, _ in
+            if method == "search" {
+                let result = PluginSearchResultDTO(items: [
+                    PluginSearchItemDTO(
+                        title: "Actions",
+                        canonicalKey: "act:1",
+                        actions: [
+                            PluginActionDTO(
+                                id: "demo.prefill",
+                                title: "预填",
+                                presentation: "keepPanelOpen",
+                                effect: PluginActionEffectDTO(kind: "prefill", value: "demo next")
+                            ),
+                            PluginActionDTO(
+                                id: "demo.refreshEffect",
+                                title: "原地刷新",
+                                presentation: "keepPanelOpen",
+                                effect: PluginActionEffectDTO(kind: "refreshSearch", refresh: true)
+                            ),
+                            PluginActionDTO(
+                                id: "demo.legacyCallback",
+                                title: "旧版回调刷新",
+                                presentation: "keepPanelOpen",
+                                callback: true
+                            ),
+                            PluginActionDTO(
+                                id: "demo.noRefreshCallback",
+                                title: "仅提示不刷新",
+                                presentation: "keepPanelOpen",
+                                callback: true,
+                                refreshesResults: false
+                            ),
+                            PluginActionDTO(
+                                id: "chrome.copyURL",
+                                title: "复制网址",
+                                effect: PluginActionEffectDTO(kind: "copy", value: "https://example.com"),
+                                fileAction: "copyURL"
+                            )
+                        ]
+                    )
+                ])
+                return try JSONEncoder().encode(PluginRPCResponse(id: 1, result: result))
+            }
+            if method == "execute" {
+                let result = PluginExecuteResultDTO(toast: "完成", refresh: true)
+                return try JSONEncoder().encode(PluginRPCResponse(id: 2, result: result))
+            }
+            throw PluginTransportError.invalidResponse("unexpected")
+        }
+
+        let host = PluginHostContext(
+            settings: settings,
+            pluginSettings: pluginSettings,
+            prefill: prefiller,
+            refreshSearch: { refreshCount += 1 }
+        )
+        let provider = SidecarProvider(
+            manifest: makeManifest(permissions: [.clipboardWrite, .prefill, .toast, .refresh]),
+            host: host,
+            transport: transport
+        )
+
+        let items = await provider.search(SearchContext(
+            rawQuery: "demo q",
+            mode: .keyword(providerID: provider.id, keyword: "demo", argument: "q")
+        ))
+        let item = try #require(items.first)
+        #expect(item.actions[0].refreshesResults == false)
+        #expect(item.actions[1].refreshesResults == true)
+        #expect(item.actions[1].handlesRefreshInternally == true)
+        #expect(item.actions[2].refreshesResults == true)
+        #expect(item.actions[3].refreshesResults == false)
+        #expect(item.copyTargetAction?.id == "chrome.copyURL")
+        #expect(item.copyTargetAction?.isCopyURLAction == true)
+
+        // refreshSearch effect with refresh: true must deduplicate and only refresh once
+        try await item.actions[1].run()
+        #expect(refreshCount == 1)
+
+        // prefill must not call refreshSearch separately
+        try await item.actions[0].run()
+        #expect(prefiller.queries == ["demo next"])
+        #expect(refreshCount == 1)
+
+        // Without .refresh permission, refreshSearch effect must throw permissionDenied
+        let noRefreshProvider = SidecarProvider(
+            manifest: makeManifest(permissions: [.prefill]),
+            host: host,
+            transport: transport
+        )
+        let restrictedItems = await noRefreshProvider.search(SearchContext(
+            rawQuery: "demo q",
+            mode: .keyword(providerID: noRefreshProvider.id, keyword: "demo", argument: "q")
+        ))
+        await #expect(throws: PluginHostError.permissionDenied(.refresh, pluginID: "com.example.demo")) {
+            try await restrictedItems[0].actions[1].run()
+        }
+    }
+
+    @Test func exposesEmptyQueryHintAndClassifiesTimeoutErrorAndPermissionNotices() async throws {
+        let (settings, pluginSettings, defaults, suite) = makeStores()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let transport = MockPluginTransport()
+        let host = PluginHostContext(settings: settings, pluginSettings: pluginSettings)
+
+        // Fallback emptyQueryHint for legacy com.donts.file-search
+        let fileProvider = SidecarProvider(
+            manifest: makeManifest(id: "com.donts.file-search", keywords: ["file"]),
+            host: host,
+            transport: transport
+        )
+        let fileHint = try #require(fileProvider.emptyQueryHint)
+        #expect(fileHint.title == "输入文件名开始搜索")
+        #expect(fileHint.examples == ["file 报告"])
+
+        // Timeout notice classification
+        transport.setHandler { _, _ in throw PluginTransportError.timedOut }
+        _ = await fileProvider.search(SearchContext(
+            rawQuery: "file abc",
+            mode: .keyword(providerID: fileProvider.id, keyword: "file", argument: "abc")
+        ))
+        #expect(fileProvider.statusNoticeKind == .timeout)
+
+        // Transport error classification
+        transport.setHandler { _, _ in throw PluginTransportError.crashLoop }
+        _ = await fileProvider.search(SearchContext(
+            rawQuery: "file abc",
+            mode: .keyword(providerID: fileProvider.id, keyword: "file", argument: "abc")
+        ))
+        #expect(fileProvider.statusNoticeKind == .error)
+
+        // Permission notice classification
+        transport.setHandler { _, _ in
+            try JSONEncoder().encode(PluginRPCResponse(
+                id: 1,
+                result: PluginSearchResultDTO(items: [], notice: "请在「系统设置 → 隐私与安全性 → 自动化」允许权限")
+            ))
+        }
+        _ = await fileProvider.search(SearchContext(
+            rawQuery: "file abc",
+            mode: .keyword(providerID: fileProvider.id, keyword: "file", argument: "abc")
+        ))
+        #expect(fileProvider.statusNoticeKind == .permissionOrConfig)
+    }
 }

@@ -192,7 +192,8 @@ public final class NotesProvider: ToolProvider {
             id: "notes.pin",
             title: note.isPinned ? "取消列表置顶" : "列表置顶",
             presentation: .keepPanelOpen,
-            symbol: note.isPinned ? "pin.slash" : "pin"
+            symbol: note.isPinned ? "pin.slash" : "pin",
+            refreshesResults: true
         ) {
             guard settings.isProviderEnabled(id), let current = store.note(note.id), !Task.isCancelled else { return }
             let nextPinned = !current.isPinned
@@ -203,7 +204,8 @@ public final class NotesProvider: ToolProvider {
             id: "notes.trash",
             title: "移入最近删除",
             presentation: .keepPanelOpen,
-            symbol: "trash"
+            symbol: "trash",
+            refreshesResults: true
         ) {
             guard settings.isProviderEnabled(id), store.note(note.id) != nil, !Task.isCancelled else { return }
             try store.trash(note.id)

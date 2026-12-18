@@ -155,6 +155,7 @@ public struct PluginActionDTO: Codable, Equatable, Sendable {
     public let payload: [String: String]?
     public let effect: PluginActionEffectDTO?
     public let fileAction: String?
+    public let refreshesResults: Bool?
 
     public init(
         id: String,
@@ -164,7 +165,8 @@ public struct PluginActionDTO: Codable, Equatable, Sendable {
         callback: Bool? = nil,
         payload: [String: String]? = nil,
         effect: PluginActionEffectDTO? = nil,
-        fileAction: String? = nil
+        fileAction: String? = nil,
+        refreshesResults: Bool? = nil
     ) {
         self.id = id
         self.title = title
@@ -174,6 +176,7 @@ public struct PluginActionDTO: Codable, Equatable, Sendable {
         self.payload = payload
         self.effect = effect
         self.fileAction = fileAction
+        self.refreshesResults = refreshesResults
     }
 }
 

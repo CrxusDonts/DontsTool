@@ -23,6 +23,12 @@ public struct PluginCatalogEntry: Codable, Equatable, Identifiable, Sendable {
     public let sha256: String?
     public let ed25519Signature: String?
     public let official: Bool?
+    public let category: String?
+    public let keywords: [String]?
+    public let symbol: String?
+    public let tint: String?
+    /// 保持为 `[String]?` 而非 `[PluginPermission]?`，防止第三方未来清单新增权限字符串导致整份 `catalog.json` 解码失败。
+    public let permissions: [String]?
 
     public init(
         id: String,
@@ -34,7 +40,12 @@ public struct PluginCatalogEntry: Codable, Equatable, Identifiable, Sendable {
         subpath: String? = nil,
         sha256: String? = nil,
         ed25519Signature: String? = nil,
-        official: Bool? = nil
+        official: Bool? = nil,
+        category: String? = nil,
+        keywords: [String]? = nil,
+        symbol: String? = nil,
+        tint: String? = nil,
+        permissions: [String]? = nil
     ) {
         self.id = id
         self.name = name
@@ -46,6 +57,55 @@ public struct PluginCatalogEntry: Codable, Equatable, Identifiable, Sendable {
         self.sha256 = sha256
         self.ed25519Signature = ed25519Signature
         self.official = official
+        self.category = category
+        self.keywords = keywords
+        self.symbol = symbol
+        self.tint = tint
+        self.permissions = permissions
+    }
+
+    /// 检查当前宿主版本是否满足此目录项的 `minHostVersion` 约束（未声明时默认兼容）。
+    public func isCompatible(withHostVersion hostVersion: String) -> Bool {
+        guard let required = minHostVersion?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !required.isEmpty else {
+            return true
+        }
+        return PluginVersion.isSatisfied(minimum: required, by: hostVersion)
+    }
+
+    public var normalizedCategory: String? {
+        PluginCategory.normalize(category)
+    }
+
+    public var normalizedKeywords: [String] {
+        var seen: Set<String> = []
+        var result: [String] = []
+        for keyword in keywords ?? [] {
+            let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+            result.append(trimmed)
+        }
+        return result
+    }
+
+    public var resolvedTint: IconTint {
+        guard let rawTint = tint?.trimmingCharacters(in: .whitespacesAndNewlines), !rawTint.isEmpty else {
+            return .mist
+        }
+        return PluginTintParser.parse(rawTint)
+    }
+
+    public var knownPermissions: [PluginPermission] {
+        var seen: Set<PluginPermission> = []
+        var result: [PluginPermission] = []
+        for raw in permissions ?? [] {
+            guard let permission = PluginPermission(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  seen.insert(permission).inserted else {
+                continue
+            }
+            result.append(permission)
+        }
+        return result
     }
 }
 

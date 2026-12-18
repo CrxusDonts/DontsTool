@@ -216,4 +216,141 @@ struct PluginManifestTests {
             _ = try PluginManifestLoader.validate(invalidVersionManifest, in: dir, origin: .user, hostVersion: "0.2.14")
         }
     }
+
+    @Test func parsesAllLegacyAndFogOrganicTints() {
+        // Legacy 10 tint names
+        #expect(PluginTintParser.parse("blue") == .blue)
+        #expect(PluginTintParser.parse("sky") == .sky)
+        #expect(PluginTintParser.parse("teal") == .teal)
+        #expect(PluginTintParser.parse("green") == .green)
+        #expect(PluginTintParser.parse("amber") == .amber)
+        #expect(PluginTintParser.parse("orange") == .orange)
+        #expect(PluginTintParser.parse("red") == .red)
+        #expect(PluginTintParser.parse("purple") == .purple)
+        #expect(PluginTintParser.parse("indigo") == .indigo)
+        #expect(PluginTintParser.parse("gray") == .gray)
+
+        // Fog Stack 5 organic names (case-insensitive & hyphen/underscore tolerant)
+        #expect(PluginTintParser.parse("sage") == .sage)
+        #expect(PluginTintParser.parse("SAGE") == .sage)
+        #expect(PluginTintParser.parse("oat") == .oat)
+        #expect(PluginTintParser.parse(" Oat ") == .oat)
+        #expect(PluginTintParser.parse("milkTea") == .milkTea)
+        #expect(PluginTintParser.parse("milktea") == .milkTea)
+        #expect(PluginTintParser.parse("milk-tea") == .milkTea)
+        #expect(PluginTintParser.parse("milk_tea") == .milkTea)
+        #expect(PluginTintParser.parse("Milk Tea") == .milkTea)
+        #expect(PluginTintParser.parse("blush") == .blush)
+        #expect(PluginTintParser.parse("BLUSH") == .blush)
+        #expect(PluginTintParser.parse("mist") == .mist)
+        #expect(PluginTintParser.parse("Mist") == .mist)
+        #expect(PluginTintParser.parse("fog") == .gray)
+
+        // Unknown / empty / nil fallback safely to .gray
+        #expect(PluginTintParser.parse("unknown-color") == .gray)
+        #expect(PluginTintParser.parse("   ") == .gray)
+        #expect(PluginTintParser.parse(nil) == .gray)
+    }
+
+    @Test func decodesExtendedManifestWithCategoryEmptyQueryHintAndTypedPreferences() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try makeExecutable(at: dir.appendingPathComponent("bin/run"))
+
+        let json = """
+        {
+          "schemaVersion": 1,
+          "id": "com.donts.ocr",
+          "name": "OCR 识图",
+          "version": "1.3.0",
+          "description": "截图识字与翻译",
+          "category": " AI ",
+          "keywords": ["ocr", "识图"],
+          "emptyQueryHint": {
+            "title": "输入图片路径或选择识别方式",
+            "subtitle": "支持 AI 视觉与离线 Apple Vision",
+            "example": "ocr ~/Desktop/shot.png",
+            "examples": ["ocr ~/Desktop/shot.png", "ocr 翻译"]
+          },
+          "homeEntry": {
+            "canonicalKey": "ocr:entry",
+            "title": "OCR 识图",
+            "symbol": "text.viewfinder",
+            "tint": "sage",
+            "score": 935
+          },
+          "runtime": {
+            "mode": "daemon",
+            "command": ["bin/run"]
+          },
+          "permissions": ["openAI", "prefill"],
+          "preferences": [
+            {
+              "key": "defaultEngine",
+              "type": "select",
+              "title": "默认引擎",
+              "description": "首位展示的识别方式",
+              "defaultValue": "ai",
+              "options": [
+                { "value": "ai", "label": "AI 视觉" },
+                { "value": "local", "label": "离线 Vision" }
+              ]
+            },
+            {
+              "key": "autoCopy",
+              "type": "boolean",
+              "title": "自动复制",
+              "defaultValue": "true"
+            },
+            {
+              "key": "brokenSelect",
+              "type": "select",
+              "title": "无选项降级",
+              "options": []
+            },
+            {
+              "key": "customPrompt",
+              "type": "string",
+              "title": "自定义提示词",
+              "placeholder": "留空默认",
+              "multiline": true,
+              "required": true
+            }
+          ]
+        }
+        """
+        try Data(json.utf8).write(to: dir.appendingPathComponent("manifest.json"))
+
+        let resolved = try PluginManifestLoader.load(from: dir, origin: .user)
+        #expect(resolved.category == "ai")
+        #expect(PluginCategory.displayName(for: resolved.category) == "AI")
+        #expect(PluginCategory.shortLabel(for: "developer") == "dev")
+        #expect(resolved.hasPreferences)
+        #expect(!resolved.hasSecretPreferences)
+
+        let hint = try #require(resolved.emptyQueryHint)
+        #expect(hint.title == "输入图片路径或选择识别方式")
+        #expect(hint.subtitle == "支持 AI 视觉与离线 Apple Vision")
+        #expect(hint.examples == ["ocr ~/Desktop/shot.png", "ocr 翻译"])
+        #expect(hint.example == "ocr ~/Desktop/shot.png")
+        #expect(hint.symbol == "text.viewfinder")
+        #expect(hint.tint == .sage)
+
+        #expect(resolved.preferences.count == 4)
+        #expect(resolved.preferences[0].resolvedKind == .select)
+        #expect(resolved.preferences[0].options?.count == 2)
+        #expect(resolved.preferences[1].resolvedKind == .boolean)
+        #expect(resolved.preferences[1].defaultBoolValue == true)
+        #expect(resolved.preferences[2].resolvedKind == .string)
+        #expect(resolved.preferences[3].resolvedKind == .string)
+        #expect(resolved.preferences[3].isMultiline)
+        #expect(resolved.preferences[3].isRequired)
+
+        for permission in PluginPermission.allCases {
+            #expect(!permission.summary.isEmpty)
+        }
+        #expect(PluginPermission.secrets.isSensitive)
+        #expect(PluginPermission.openAI.isSensitive)
+        #expect(!PluginPermission.refresh.isSensitive)
+    }
 }

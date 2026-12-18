@@ -238,7 +238,8 @@ public final class AppProvider: ToolProvider {
                     id: "app.togglePin",
                     title: currentlyPinned ? "取消首页固定" : "固定到首页顶部",
                     presentation: .keepPanelOpen,
-                    symbol: currentlyPinned ? "pin.slash" : "pin"
+                    symbol: currentlyPinned ? "pin.slash" : "pin",
+                    refreshesResults: true
                 ) {
                     if currentlyPinned {
                         _ = settings.unpinApp(pinID)

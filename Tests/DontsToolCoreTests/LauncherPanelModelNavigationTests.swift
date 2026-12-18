@@ -300,4 +300,129 @@ struct LauncherPanelModelNavigationTests {
         #expect(systemItems.first?.canonicalKey == "website:ops:gitlab")
         #expect(systemItems[0].score > systemItems[1].score)
     }
+
+    @Test func inPlaceSlowRefreshPreservesFocusAndDoesNotResetScrollToTop() async {
+        var pids = Array(100...109)
+        let provider = MockProvider(
+            id: "plugin.com.donts.kill-process",
+            displayName: "结束进程",
+            keywords: ["kill"],
+            phase: .slow,
+            runsSlowSearchOnEmptyKeywordArgument: true,
+            searchHandler: { _ in
+                pids.enumerated().map { idx, pid in
+                    SearchItem(
+                        providerID: "plugin.com.donts.kill-process",
+                        group: .tool,
+                        title: "proc-\(pid)",
+                        icon: .symbol(name: "terminal", tint: .gray),
+                        score: Double(1000 - idx),
+                        canonicalKey: "pid:\(pid)",
+                        actions: [
+                            ItemAction(id: "kill.sigterm", title: "结束", presentation: .keepPanelOpen, refreshesResults: true) {}
+                        ]
+                    )
+                }
+            }
+        )
+        let coordinator = SearchCoordinator(registry: ToolRegistry(providers: [provider]), slowDelay: .milliseconds(20))
+        let model = LauncherPanelModel(coordinator: coordinator, hotKeyDisplay: "⌥Space")
+
+        // New query "kill " resets scroll to top and selects index 0
+        model.updateQueryRoute(KeywordRoute(providerID: provider.id, keyword: "kill"))
+        model.submit("kill ")
+        await coordinator.waitForPendingSearch()
+
+        #expect(model.items.count == 10)
+        #expect(model.focusTarget == .list(0))
+        #expect(model.shouldResetScrollToTop == true)
+        let initialResetToken = model.scrollResetToken
+
+        // User navigates down to index 6 (pid 106)
+        model.select(index: 6)
+        #expect(model.focusTarget == .list(6))
+        #expect(model.selectedItem?.canonicalKey == "pid:106")
+
+        // Simulate killing pid 106 and triggering keepPanelOpen in-place refresh with same query "kill "
+        pids.remove(at: 6)
+        let refreshTokenBefore = model.listRefreshToken
+        model.submit("kill ")
+        // Immediately during fast phase (before slowDelay finishes), items and focus remain intact (no white flash)
+        try? await Task.sleep(for: .milliseconds(5))
+        #expect(model.items.count == 10)
+        #expect(model.focusTarget == .list(6))
+
+        await coordinator.waitForPendingSearch()
+        #expect(model.items.count == 9)
+        #expect(model.focusTarget == .list(6))
+        #expect(model.selectedItem?.canonicalKey == "pid:107")
+        #expect(model.shouldResetScrollToTop == false)
+        #expect(model.scrollResetToken == initialResetToken)
+        #expect(model.listRefreshToken > refreshTokenBefore)
+
+        // New query "kill proc" resets focus and scroll to top
+        model.submit("kill proc")
+        await coordinator.waitForPendingSearch()
+        #expect(model.focusTarget == .list(0))
+        #expect(model.shouldResetScrollToTop == true)
+        #expect(model.scrollResetToken > initialResetToken)
+    }
+
+    @Test func exposesEmptyQueryHintLoadingAndPluginErrorStates() async {
+        let hint = EmptyQueryHint(
+            title: "输入文件名开始搜索",
+            subtitle: "通过本机 Spotlight 检索本地文件",
+            examples: ["file 报告"],
+            symbol: "doc.text.magnifyingglass",
+            tint: .mist
+        )
+        var shouldTimeout = false
+        let provider = MockProvider(
+            id: "plugin.com.donts.file-search",
+            displayName: "文件搜索",
+            keywords: ["file"],
+            phase: .slow,
+            runsSlowSearchOnEmptyKeywordArgument: false,
+            emptyQueryHint: hint
+        )
+        provider.searchHandler = { [weak provider] context in
+            guard let provider else { return [] }
+            if shouldTimeout {
+                provider.statusNotice = "文件搜索 响应超时"
+                provider.statusNoticeKind = .timeout
+                return []
+            }
+            provider.statusNotice = nil
+            provider.statusNoticeKind = nil
+            return []
+        }
+
+        let coordinator = SearchCoordinator(registry: ToolRegistry(providers: [provider]), slowDelay: .milliseconds(25))
+        let model = LauncherPanelModel(coordinator: coordinator, hotKeyDisplay: "⌥Space")
+
+        // Empty argument keyword scope shows declarative emptyQueryHint (NOT hardcoded ProviderID.file)
+        model.updateQueryRoute(KeywordRoute(providerID: provider.id, keyword: "file"))
+        model.submit("file ")
+        await coordinator.waitForPendingSearch()
+        #expect(model.activeEmptyQueryHint == hint)
+        #expect(model.emptyPresentation == .emptyQueryHint(hint))
+
+        // Slow plugin query shows loading placeholder before slow result arrives, then error state on timeout
+        shouldTimeout = true
+        model.submit("file report")
+        try? await Task.sleep(for: .milliseconds(5))
+        #expect(model.showsLoadingPlaceholder)
+        #expect(model.emptyPresentation == .loading(providerName: "文件搜索"))
+
+        await coordinator.waitForPendingSearch()
+        #expect(!model.showsLoadingPlaceholder)
+        #expect(model.pluginErrorNotice?.kind == .timeout)
+        #expect(model.pluginErrorNotice?.message == "文件搜索 响应超时")
+        #expect(model.emptyPresentation == .error(ProviderStatusNotice(
+            kind: .timeout,
+            message: "文件搜索 响应超时",
+            providerID: provider.id,
+            providerName: "文件搜索"
+        )))
+    }
 }

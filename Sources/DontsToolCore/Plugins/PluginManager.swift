@@ -23,6 +23,9 @@ public struct PluginLoadRecord: Identifiable, Equatable, Sendable {
         if case .failed(let message) = status { return message }
         return nil
     }
+
+    public var category: String? { manifest?.category }
+    public var hasPreferences: Bool { manifest?.hasPreferences ?? false }
 }
 
 @MainActor
@@ -122,6 +125,14 @@ public final class PluginManager: ObservableObject {
 
     public var hostVersion: String {
         hostContext.hostVersion
+    }
+
+    public func isCompatible(minHostVersion: String?) -> Bool {
+        guard let required = minHostVersion?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !required.isEmpty else {
+            return true
+        }
+        return PluginVersion.isSatisfied(minimum: required, by: hostVersion)
     }
 
     public func ensureUserPluginsDirectoryExists() throws -> URL {

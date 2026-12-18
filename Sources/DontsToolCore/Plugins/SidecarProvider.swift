@@ -9,6 +9,23 @@ public final class SidecarProvider: ToolProvider {
     public let phase: SearchPhase
     public let runsSlowSearchOnEmptyKeywordArgument: Bool
     public private(set) var statusNotice: String?
+    public private(set) var statusNoticeKind: ProviderStatusNoticeKind?
+
+    public var emptyQueryHint: EmptyQueryHint? {
+        if let hint = manifest.emptyQueryHint {
+            return hint
+        }
+        if manifest.id == "com.donts.file-search" {
+            return EmptyQueryHint(
+                title: "输入文件名开始搜索",
+                subtitle: "通过本机 Spotlight 检索本地文件，支持 ⌘↵ 访达定位与 ⌘⇧C 复制路径",
+                examples: ["file 报告"],
+                symbol: "doc.text.magnifyingglass",
+                tint: .mist
+            )
+        }
+        return nil
+    }
 
     private let host: PluginHostContext
     private let transport: any PluginTransport
@@ -62,6 +79,7 @@ public final class SidecarProvider: ToolProvider {
 
     public func search(_ context: SearchContext) async -> [SearchItem] {
         statusNotice = nil
+        statusNoticeKind = nil
         guard isEnabled, !Task.isCancelled else { return [] }
 
         switch context.mode {
@@ -72,10 +90,10 @@ public final class SidecarProvider: ToolProvider {
             if !manifest.supportsGlobalSearch {
                 guard let entry = manifest.homeEntry,
                       !manifest.globalAliases.isEmpty,
-                      manifest.globalAliases.contains(where: { FuzzyMatcher.score(query: query, candidate: $0) != nil }) else {
+                      let matchScore = globalAliasMatchScore(for: query) else {
                     return []
                 }
-                return [makeEntryItem(entry, score: 1800)]
+                return [makeEntryItem(entry, score: matchScore)]
             }
 
             return await performRemoteSearch(
@@ -176,6 +194,7 @@ public final class SidecarProvider: ToolProvider {
             }
             if let notice = result.notice?.trimmingCharacters(in: .whitespacesAndNewlines), !notice.isEmpty {
                 statusNotice = notice
+                statusNoticeKind = Self.classifyNotice(notice)
             }
             return result.items.prefix(30).map(mapSearchItem)
         } catch is CancellationError {
@@ -184,14 +203,48 @@ public final class SidecarProvider: ToolProvider {
             return []
         } catch let transportError as PluginTransportError where transportError == .timedOut {
             statusNotice = "\(manifest.name) 响应超时"
+            statusNoticeKind = .timeout
             Log.plugin.warning("插件 \(self.manifest.id, privacy: .public) 搜索超时")
             return []
         } catch {
             guard !Task.isCancelled else { return [] }
             statusNotice = error.localizedDescription
+            statusNoticeKind = .error
             Log.plugin.error("插件 \(self.manifest.id, privacy: .public) 搜索失败：\(error.localizedDescription, privacy: .public)")
             return []
         }
+    }
+
+    private func globalAliasMatchScore(for rawQuery: String) -> Double? {
+        let normalizedQuery = FuzzyMatcher.normalize(rawQuery)
+        guard !normalizedQuery.isEmpty else { return nil }
+
+        var bestScore: Double?
+        for alias in manifest.globalAliases {
+            let normalizedAlias = FuzzyMatcher.normalize(alias)
+            guard !normalizedAlias.isEmpty else { continue }
+            if normalizedAlias == normalizedQuery {
+                return 2600
+            }
+            if normalizedAlias.hasPrefix(normalizedQuery) {
+                bestScore = max(bestScore ?? 0, 1800)
+            } else if FuzzyMatcher.score(query: rawQuery, candidate: alias) != nil {
+                bestScore = max(bestScore ?? 0, 1350)
+            }
+        }
+        return bestScore
+    }
+
+    private static func classifyNotice(_ notice: String) -> ProviderStatusNoticeKind {
+        let lowered = notice.lowercased()
+        if lowered.contains("超时") || lowered.contains("timed out") || lowered.contains("timeout") {
+            return .timeout
+        }
+        let permissionKeywords = ["权限", "自动化", "完全磁盘访问", "未配置", "配置", "系统设置", "隐私与安全性"]
+        if permissionKeywords.contains(where: { notice.contains($0) }) {
+            return .permissionOrConfig
+        }
+        return .info
     }
 
     private func mapSearchItem(_ dto: PluginSearchItemDTO) -> SearchItem {
@@ -236,6 +289,8 @@ public final class SidecarProvider: ToolProvider {
             .reveal
         case "copyPath":
             .copyPath
+        case "copyURL":
+            .copyURL
         default:
             nil
         }
@@ -280,6 +335,17 @@ public final class SidecarProvider: ToolProvider {
         default: .dismissThenRun
         }
 
+        let explicitEffectRefresh = dto.effect?.refresh == true
+            || dto.effect?.kind == "refreshSearch"
+            || dto.effect?.kind == "refresh"
+        let inferredCallbackRefresh = dto.refreshesResults == nil
+            && presentation == .keepPanelOpen
+            && dto.callback == true
+            && manifest.permissions.contains(.refresh)
+        let refreshesResults = (dto.refreshesResults ?? false)
+            || explicitEffectRefresh
+            || inferredCallbackRefresh
+
         let host = self.host
         let manifest = self.manifest
         let transport = self.transport
@@ -289,7 +355,9 @@ public final class SidecarProvider: ToolProvider {
             title: dto.title,
             presentation: presentation,
             symbol: dto.symbol,
-            fileAction: mapFileAction(dto.fileAction)
+            fileAction: mapFileAction(dto.fileAction),
+            refreshesResults: refreshesResults,
+            handlesRefreshInternally: refreshesResults
         ) { [weak self] in
             guard let self, self.isEnabled, !Task.isCancelled else { return }
 
@@ -324,21 +392,36 @@ public final class SidecarProvider: ToolProvider {
                     }
                     throw ActionError.commandFailed(errorMessage)
                 }
-                try await host.apply(
+                let explicitRefresh = result.refresh ?? result.effect?.refresh
+                let didRefresh = try await host.apply(
                     effect: result.effect,
                     toast: result.toast ?? result.effect?.toast,
-                    refresh: result.refresh ?? result.effect?.refresh,
+                    refresh: explicitRefresh,
                     recordUsageKey: result.recordUsageKey ?? result.effect?.recordUsageKey,
                     manifest: manifest
                 )
+                if !didRefresh,
+                   presentation == .keepPanelOpen,
+                   refreshesResults,
+                   explicitRefresh != false,
+                   manifest.permissions.contains(.refresh) {
+                    host.refreshSearch()
+                }
             } else {
-                try await host.apply(
+                let didRefresh = try await host.apply(
                     effect: dto.effect,
                     toast: dto.effect?.toast,
                     refresh: dto.effect?.refresh,
                     recordUsageKey: dto.effect?.recordUsageKey,
                     manifest: manifest
                 )
+                if !didRefresh,
+                   presentation == .keepPanelOpen,
+                   refreshesResults,
+                   dto.effect?.refresh != false,
+                   manifest.permissions.contains(.refresh) {
+                    host.refreshSearch()
+                }
             }
         }
     }

@@ -110,15 +110,25 @@ public final class PluginHostContext {
         return result
     }
 
+    public func hasMissingRequiredPreferences(for manifest: ResolvedPluginManifest) -> Bool {
+        pluginSettings.hasMissingRequiredPreferences(for: manifest, secrets: secrets)
+    }
+
+    public func missingRequiredPreferenceKeys(for manifest: ResolvedPluginManifest) -> [String] {
+        pluginSettings.missingRequiredPreferenceKeys(for: manifest, secrets: secrets)
+    }
+
+    @discardableResult
     public func apply(
         effect: PluginActionEffectDTO?,
         toast: String?,
         refresh: Bool?,
         recordUsageKey: String?,
         manifest: ResolvedPluginManifest
-    ) async throws {
+    ) async throws -> Bool {
+        var didRefresh = false
         if let effect {
-            try await executeEffect(effect, manifest: manifest)
+            didRefresh = try await executeEffect(effect, manifest: manifest)
         }
 
         if let toastMessage = toast?.trimmingCharacters(in: .whitespacesAndNewlines), !toastMessage.isEmpty {
@@ -132,14 +142,22 @@ public final class PluginHostContext {
 
         if refresh == true {
             try requirePermission(.refresh, for: manifest)
-            refreshSearch()
+            if !didRefresh {
+                refreshSearch()
+                didRefresh = true
+            }
         }
+        return didRefresh
     }
 
-    private func executeEffect(_ effect: PluginActionEffectDTO, manifest: ResolvedPluginManifest) async throws {
+    private func executeEffect(_ effect: PluginActionEffectDTO, manifest: ResolvedPluginManifest) async throws -> Bool {
         switch effect.kind {
         case "none", "":
-            break
+            return false
+        case "refreshSearch", "refresh":
+            try requirePermission(.refresh, for: manifest)
+            refreshSearch()
+            return true
         case "copy":
             try requirePermission(.clipboardWrite, for: manifest)
             guard let value = effect.value else { throw PluginHostError.missingEffectValue("copy") }
@@ -242,13 +260,16 @@ public final class PluginHostContext {
             try requirePermission(.prefill, for: manifest)
             guard let value = effect.value else { throw PluginHostError.missingEffectValue("prefill") }
             prefill?.prefill(value)
+            return true
         case "toast":
             try requirePermission(.toast, for: manifest)
             guard let value = effect.value else { throw PluginHostError.missingEffectValue("toast") }
             feedback?.show(value)
+            return false
         default:
             throw PluginHostError.invalidActionTarget(effect.kind)
         }
+        return false
     }
 
     private func resolvedLocalPathURL(_ rawValue: String?, kind: String) throws -> URL {

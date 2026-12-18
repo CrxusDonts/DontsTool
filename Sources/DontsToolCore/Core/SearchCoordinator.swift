@@ -19,6 +19,20 @@ public final class SearchCoordinator {
     public struct Update {
         public let items: [SearchItem]
         public let status: Status
+        public let statusNotice: ProviderStatusNotice?
+        public let keywordRoute: KeywordRoute?
+
+        public init(
+            items: [SearchItem],
+            status: Status,
+            statusNotice: ProviderStatusNotice? = nil,
+            keywordRoute: KeywordRoute? = nil
+        ) {
+            self.items = items
+            self.status = status
+            self.statusNotice = statusNotice
+            self.keywordRoute = keywordRoute
+        }
     }
 
     public var onUpdate: ((Update) -> Void)?
@@ -55,6 +69,22 @@ public final class SearchCoordinator {
         searchTask = nil
     }
 
+    public func emptyQueryHint(for providerID: String) -> EmptyQueryHint? {
+        registry.provider(for: providerID)?.emptyQueryHint
+    }
+
+    public static func inferNoticeKind(from message: String, isPlugin: Bool) -> ProviderStatusNoticeKind {
+        let lowered = message.lowercased()
+        if lowered.contains("超时") || lowered.contains("timed out") || lowered.contains("timeout") {
+            return .timeout
+        }
+        let permissionKeywords = ["权限", "自动化", "完全磁盘访问", "未配置", "配置", "系统设置", "隐私与安全性"]
+        if permissionKeywords.contains(where: { message.contains($0) }) {
+            return .permissionOrConfig
+        }
+        return isPlugin ? .error : .info
+    }
+
     func waitForPendingSearch() async {
         await searchTask?.value
     }
@@ -66,6 +96,12 @@ public final class SearchCoordinator {
             routes: routes,
             frontmostBundleID: frontmostBundleID
         )
+        let activeRoute: KeywordRoute? = switch context.mode {
+        case .keyword(let providerID, let keyword, _):
+            KeywordRoute(providerID: providerID, keyword: keyword)
+        case .global:
+            nil
+        }
         let enabled = registry.enabledProviders
 
         let selected: [ToolProvider]
@@ -91,12 +127,14 @@ public final class SearchCoordinator {
         }
 
         var fastItems: [SearchItem] = []
-        var fastNotice: String?
+        var fastNotice: ProviderStatusNotice?
         for provider in fastProviders {
             let items = await provider.search(context)
             guard isCurrent(generation) else { return }
             fastItems.append(contentsOf: items)
-            if let providerNotice = provider.statusNotice { fastNotice = providerNotice }
+            if let providerNotice = provider.statusNotice {
+                fastNotice = makeNotice(message: providerNotice, from: provider)
+            }
         }
         if context.mode == .global, context.query.isEmpty {
             fastItems.append(contentsOf: enabled.compactMap { $0.homeToolEntry() })
@@ -104,7 +142,7 @@ public final class SearchCoordinator {
 
         let fastMerged = merge(fastItems, context: context, allowWeb: slowProviders.isEmpty)
         let pendingStatus: Status = if slowProviders.isEmpty {
-            fastNotice.map(Status.message) ?? .idle
+            fastNotice.map { Status.message($0.message) } ?? .idle
         } else if slowProviders.allSatisfy({ $0.id.hasPrefix("plugin.") }) {
             .searchingPlugin(slowProviders[0].displayName)
         } else {
@@ -113,6 +151,8 @@ public final class SearchCoordinator {
         publish(
             fastMerged,
             status: pendingStatus,
+            statusNotice: slowProviders.isEmpty ? fastNotice : nil,
+            keywordRoute: activeRoute,
             generation: generation
         )
 
@@ -125,18 +165,36 @@ public final class SearchCoordinator {
         guard isCurrent(generation) else { return }
 
         var slowItems: [SearchItem] = []
-        var notice: String?
+        var slowNotice: ProviderStatusNotice?
         for provider in slowProviders {
             let items = await provider.search(context)
             guard isCurrent(generation) else { return }
             slowItems.append(contentsOf: items)
             if let providerNotice = provider.statusNotice {
-                notice = providerNotice
+                slowNotice = makeNotice(message: providerNotice, from: provider)
             }
         }
 
         let merged = merge(fastItems + slowItems, context: context, allowWeb: true)
-        publish(merged, status: (notice ?? fastNotice).map(Status.message) ?? .idle, generation: generation)
+        let finalNotice = slowNotice ?? fastNotice
+        publish(
+            merged,
+            status: finalNotice.map { Status.message($0.message) } ?? .idle,
+            statusNotice: finalNotice,
+            keywordRoute: activeRoute,
+            generation: generation
+        )
+    }
+
+    private func makeNotice(message: String, from provider: ToolProvider) -> ProviderStatusNotice {
+        let kind = provider.statusNoticeKind
+            ?? Self.inferNoticeKind(from: message, isPlugin: provider.id.hasPrefix("plugin."))
+        return ProviderStatusNotice(
+            kind: kind,
+            message: message,
+            providerID: provider.id,
+            providerName: provider.displayName
+        )
     }
 
     private func merge(_ items: [SearchItem], context: SearchContext, allowWeb: Bool) -> [SearchItem] {
@@ -299,8 +357,19 @@ public final class SearchCoordinator {
         generation == expected && !Task.isCancelled
     }
 
-    private func publish(_ items: [SearchItem], status: Status, generation: Int) {
+    private func publish(
+        _ items: [SearchItem],
+        status: Status,
+        statusNotice: ProviderStatusNotice?,
+        keywordRoute: KeywordRoute?,
+        generation: Int
+    ) {
         guard isCurrent(generation) else { return }
-        onUpdate?(Update(items: items, status: status))
+        onUpdate?(Update(
+            items: items,
+            status: status,
+            statusNotice: statusNotice,
+            keywordRoute: keywordRoute
+        ))
     }
 }

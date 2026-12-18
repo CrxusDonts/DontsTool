@@ -33,6 +33,64 @@ public enum PluginPermission: String, Codable, CaseIterable, Hashable, Sendable 
         case .refresh: "刷新当前搜索结果"
         }
     }
+
+    public var summary: String {
+        switch self {
+        case .clipboardWrite: "向系统剪贴板写入文本内容"
+        case .openURL: "使用默认浏览器打开 http/https 网页链接"
+        case .openFile: "使用默认应用打开指定本地文件或目录"
+        case .revealInFinder: "在访达中定位并选中指定路径"
+        case .openTerminal: "在首选终端应用中打开指定目录"
+        case .openApplication: "启动本机已安装的应用程序"
+        case .openAI: "调用宿主原生 AI 对话或 OCR 工作台（不暴露 API 密钥）"
+        case .prefill: "将关键词或查询文本回填至启动器输入框"
+        case .toast: "在启动器底部显示操作反馈提示"
+        case .secrets: "读取当前插件隔离在登录钥匙串中的专用凭据"
+        case .refresh: "执行动作后原地刷新当前搜索结果列表"
+        }
+    }
+
+    public var isSensitive: Bool {
+        switch self {
+        case .secrets, .openAI, .openTerminal, .openFile, .openApplication:
+            true
+        case .clipboardWrite, .revealInFinder, .openURL, .prefill, .toast, .refresh:
+            false
+        }
+    }
+}
+
+public enum PluginCategory {
+    public static func normalize(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    public static func displayName(for raw: String?) -> String {
+        switch normalize(raw) {
+        case "ai": "AI"
+        case "developer", "dev": "开发"
+        case "system", "sys": "系统"
+        case "productivity", "prod": "效率"
+        case "example": "示例"
+        default: "其他"
+        }
+    }
+
+    public static func shortLabel(for raw: String?) -> String {
+        switch normalize(raw) {
+        case "ai": "ai"
+        case "developer", "dev": "dev"
+        case "system", "sys": "sys"
+        case "productivity", "prod": "prod"
+        case "example": "example"
+        case let other?: other
+        case nil: "other"
+        }
+    }
 }
 
 public struct PluginVersion: Comparable, Equatable, Sendable {
@@ -180,25 +238,113 @@ public struct PluginHomeEntrySpec: Codable, Equatable, Sendable {
     }
 }
 
+public enum PluginPreferenceKind: String, Equatable, Sendable {
+    case string
+    case secret
+    case boolean
+    case select
+}
+
+public struct PluginPreferenceOption: Codable, Equatable, Hashable, Sendable {
+    public let value: String
+    public let label: String
+
+    public init(value: String, label: String) {
+        self.value = value
+        self.label = label
+    }
+}
+
 public struct PluginPreferenceSpec: Codable, Equatable, Sendable {
     public let key: String
     public let type: String
     public let title: String
+    public let description: String?
+    public let placeholder: String?
     public let required: Bool?
     public let defaultValue: String?
+    public let options: [PluginPreferenceOption]?
+    public let multiline: Bool?
 
     public init(
         key: String,
         type: String,
         title: String,
         required: Bool? = nil,
-        defaultValue: String? = nil
+        defaultValue: String? = nil,
+        description: String? = nil,
+        placeholder: String? = nil,
+        options: [PluginPreferenceOption]? = nil,
+        multiline: Bool? = nil
     ) {
         self.key = key
         self.type = type
         self.title = title
+        self.description = description
+        self.placeholder = placeholder
         self.required = required
         self.defaultValue = defaultValue
+        self.options = options
+        self.multiline = multiline
+    }
+
+    public var resolvedKind: PluginPreferenceKind {
+        switch type.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "secret":
+            return .secret
+        case "boolean", "bool":
+            return .boolean
+        case "select":
+            let validOptions = options?.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? []
+            return validOptions.isEmpty ? .string : .select
+        default:
+            return .string
+        }
+    }
+
+    public var isRequired: Bool { required == true }
+    public var isMultiline: Bool { multiline == true }
+
+    public var defaultBoolValue: Bool {
+        Self.parseBool(defaultValue)
+    }
+
+    public static func parseBool(_ raw: String?) -> Bool {
+        guard let normalized = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
+            return false
+        }
+        return normalized == "true" || normalized == "1" || normalized == "yes"
+    }
+}
+
+public struct PluginEmptyQueryHintSpec: Codable, Equatable, Sendable {
+    public let title: String
+    public let subtitle: String?
+    public let example: String?
+    public let examples: [String]?
+
+    public init(
+        title: String,
+        subtitle: String? = nil,
+        example: String? = nil,
+        examples: [String]? = nil
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.example = example
+        self.examples = examples
+    }
+
+    public var resolvedExamples: [String] {
+        var seen: Set<String> = []
+        var result: [String] = []
+        let rawList: [String] = (example.map { [$0] } ?? []) + (examples ?? [])
+        for raw in rawList {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+            result.append(trimmed)
+        }
+        return result
     }
 }
 
@@ -230,6 +376,8 @@ public struct PluginManifest: Codable, Equatable, Sendable {
     public let permissions: [PluginPermission]?
     public let preferences: [PluginPreferenceSpec]?
     public let ui: PluginUISpec?
+    public let category: String?
+    public let emptyQueryHint: PluginEmptyQueryHintSpec?
 
     public init(
         schemaVersion: Int = 1,
@@ -250,7 +398,9 @@ public struct PluginManifest: Codable, Equatable, Sendable {
         runtime: PluginRuntimeSpec,
         permissions: [PluginPermission]? = nil,
         preferences: [PluginPreferenceSpec]? = nil,
-        ui: PluginUISpec? = nil
+        ui: PluginUISpec? = nil,
+        category: String? = nil,
+        emptyQueryHint: PluginEmptyQueryHintSpec? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.id = id
@@ -271,6 +421,8 @@ public struct PluginManifest: Codable, Equatable, Sendable {
         self.permissions = permissions
         self.preferences = preferences
         self.ui = ui
+        self.category = category
+        self.emptyQueryHint = emptyQueryHint
     }
 }
 
@@ -315,8 +467,72 @@ public struct ResolvedPluginManifest: Equatable, Sendable {
     public let permissions: Set<PluginPermission>
     public let preferences: [PluginPreferenceSpec]
     public let uiEntryURL: URL?
+    public let category: String?
+    public let emptyQueryHint: EmptyQueryHint?
+
+    public init(
+        id: String,
+        name: String,
+        version: String,
+        description: String?,
+        minHostVersion: String?,
+        origin: PluginOrigin,
+        directoryURL: URL,
+        keywords: [String],
+        supportsGlobalSearch: Bool,
+        globalAliases: [String],
+        phase: SearchPhase,
+        runsOnEmptyArgument: Bool,
+        priority: Int,
+        iconPath: String?,
+        legacyProviderID: String?,
+        homeEntry: ResolvedPluginHomeEntry?,
+        runtimeMode: PluginRuntimeMode,
+        executableURL: URL,
+        arguments: [String],
+        timeout: Duration,
+        idleTimeout: Duration,
+        permissions: Set<PluginPermission>,
+        preferences: [PluginPreferenceSpec],
+        uiEntryURL: URL?,
+        category: String? = nil,
+        emptyQueryHint: EmptyQueryHint? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.version = version
+        self.description = description
+        self.minHostVersion = minHostVersion
+        self.origin = origin
+        self.directoryURL = directoryURL
+        self.keywords = keywords
+        self.supportsGlobalSearch = supportsGlobalSearch
+        self.globalAliases = globalAliases
+        self.phase = phase
+        self.runsOnEmptyArgument = runsOnEmptyArgument
+        self.priority = priority
+        self.iconPath = iconPath
+        self.legacyProviderID = legacyProviderID
+        self.homeEntry = homeEntry
+        self.runtimeMode = runtimeMode
+        self.executableURL = executableURL
+        self.arguments = arguments
+        self.timeout = timeout
+        self.idleTimeout = idleTimeout
+        self.permissions = permissions
+        self.preferences = preferences
+        self.uiEntryURL = uiEntryURL
+        self.category = category
+        self.emptyQueryHint = emptyQueryHint
+    }
 
     public var providerID: String { "plugin.\(id)" }
+    public var hasPreferences: Bool { !preferences.isEmpty }
+    public var hasSecretPreferences: Bool { preferences.contains { $0.resolvedKind == .secret } }
+    public var timeoutMilliseconds: Int {
+        let components = timeout.components
+        return Int(components.seconds * 1_000 + components.attoseconds / 1_000_000_000_000_000)
+    }
 }
 
 public enum PluginManifestError: LocalizedError, Equatable, Sendable {
@@ -564,6 +780,31 @@ public enum PluginManifestLoader {
         let clampedTimeoutMs = min(max(manifest.runtime.timeoutMs ?? 1500, 100), 2000)
         let clampedIdleTimeoutSec = min(max(manifest.runtime.idleTimeoutSec ?? 300, 10), 3600)
 
+        let resolvedCategory = PluginCategory.normalize(manifest.category)
+
+        let resolvedEmptyQueryHint: EmptyQueryHint?
+        if let rawHint = manifest.emptyQueryHint {
+            let trimmedTitle = rawHint.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedTitle.isEmpty {
+                let rawSub = rawHint.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let resolvedSub = (rawSub?.isEmpty == false) ? rawSub : nil
+                let rawHomeSymbol = manifest.homeEntry?.symbol?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let hintSymbol = (rawHomeSymbol?.isEmpty == false) ? rawHomeSymbol : nil
+                let hintTint = manifest.homeEntry?.tint.map { PluginTintParser.parse($0) } ?? .mist
+                resolvedEmptyQueryHint = EmptyQueryHint(
+                    title: trimmedTitle,
+                    subtitle: resolvedSub,
+                    examples: rawHint.resolvedExamples,
+                    symbol: hintSymbol,
+                    tint: hintTint
+                )
+            } else {
+                resolvedEmptyQueryHint = nil
+            }
+        } else {
+            resolvedEmptyQueryHint = nil
+        }
+
         return ResolvedPluginManifest(
             id: trimmedID,
             name: name,
@@ -588,7 +829,9 @@ public enum PluginManifestLoader {
             idleTimeout: .seconds(clampedIdleTimeoutSec),
             permissions: Set(manifest.permissions ?? []),
             preferences: manifest.preferences ?? [],
-            uiEntryURL: uiEntryURL
+            uiEntryURL: uiEntryURL,
+            category: resolvedCategory,
+            emptyQueryHint: resolvedEmptyQueryHint
         )
     }
 
@@ -613,6 +856,30 @@ public enum PluginManifestLoader {
 public enum PluginTintParser {
     public static func parse(_ raw: String?) -> IconTint {
         guard let raw else { return .gray }
-        return IconTint(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) ?? .gray
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return .gray }
+        if let legacy = IconTint(rawValue: normalized) {
+            return legacy
+        }
+        let compact = normalized
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "_", with: "")
+            .replacingOccurrences(of: " ", with: "")
+        switch compact {
+        case "sage":
+            return .sage
+        case "oat":
+            return .oat
+        case "milktea":
+            return .milkTea
+        case "blush":
+            return .blush
+        case "mist":
+            return .mist
+        case "fog":
+            return .gray
+        default:
+            return .gray
+        }
     }
 }

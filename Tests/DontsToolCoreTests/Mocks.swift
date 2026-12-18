@@ -9,7 +9,10 @@ final class MockProvider: ToolProvider {
     var priority: Int
     var isEnabled: Bool
     var phase: SearchPhase
+    var runsSlowSearchOnEmptyKeywordArgument: Bool
     var statusNotice: String?
+    var statusNoticeKind: ProviderStatusNoticeKind?
+    var emptyQueryHint: EmptyQueryHint?
     var homeEntryItem: SearchItem?
     var searchHandler: (SearchContext) async -> [SearchItem]
     private(set) var receivedQueries: [String] = []
@@ -21,7 +24,10 @@ final class MockProvider: ToolProvider {
         priority: Int = 0,
         isEnabled: Bool = true,
         phase: SearchPhase = .fast,
+        runsSlowSearchOnEmptyKeywordArgument: Bool = false,
         statusNotice: String? = nil,
+        statusNoticeKind: ProviderStatusNoticeKind? = nil,
+        emptyQueryHint: EmptyQueryHint? = nil,
         homeEntryItem: SearchItem? = nil,
         searchHandler: @escaping (SearchContext) async -> [SearchItem] = { _ in [] }
     ) {
@@ -31,7 +37,10 @@ final class MockProvider: ToolProvider {
         self.priority = priority
         self.isEnabled = isEnabled
         self.phase = phase
+        self.runsSlowSearchOnEmptyKeywordArgument = runsSlowSearchOnEmptyKeywordArgument
         self.statusNotice = statusNotice
+        self.statusNoticeKind = statusNoticeKind
+        self.emptyQueryHint = emptyQueryHint
         self.homeEntryItem = homeEntryItem
         self.searchHandler = searchHandler
     }

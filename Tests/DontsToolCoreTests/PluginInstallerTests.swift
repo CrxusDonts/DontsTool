@@ -612,4 +612,136 @@ struct PluginInstallerTests {
 
         await sandbox.manager.shutdown()
     }
+
+    @Test func computesAvailableUpdatesOnlyFromInMemoryCatalogsAndRespectsHostVersion() async throws {
+        let sandbox = try makeSandbox()
+        defer {
+            try? FileManager.default.removeItem(at: sandbox.root)
+            sandbox.defaults.removePersistentDomain(forName: sandbox.suite)
+        }
+
+        let http = RouteMockHTTPClient()
+        let installer = PluginInstaller(pluginManager: sandbox.manager, httpClient: http, hostVersion: "0.6.0")
+        let source = PluginSource(id: "official", name: "Official", location: "CrxusDonts/DontsTool-Plugins", isBuiltIn: true)
+
+        // Before any catalog is fetched, availableUpdateCount is 0 and triggers zero HTTP requests
+        #expect(installer.availableUpdateCount == 0)
+        #expect(installer.availableUpdates.isEmpty)
+        #expect(http.requestedURLs.isEmpty)
+
+        // Install two v1.0.0 plugins
+        let p1 = try makePluginZip(in: sandbox.root, pluginID: "com.donts.alpha", name: "Alpha", version: "1.0.0", keyword: "alpha")
+        let p2 = try makePluginZip(in: sandbox.root, pluginID: "com.donts.beta", name: "Beta", version: "1.0.0", keyword: "beta")
+        http.register(url: "https://example.com/alpha-1.0.0.zip", data: p1.zipData)
+        http.register(url: "https://example.com/beta-1.0.0.zip", data: p2.zipData)
+
+        _ = try await installer.install(
+            entry: PluginCatalogEntry(id: "com.donts.alpha", name: "Alpha", version: "1.0.0", downloadURL: "https://example.com/alpha-1.0.0.zip", sha256: p1.sha256),
+            from: source
+        )
+        _ = try await installer.install(
+            entry: PluginCatalogEntry(id: "com.donts.beta", name: "Beta", version: "1.0.0", downloadURL: "https://example.com/beta-1.0.0.zip", sha256: p2.sha256),
+            from: source
+        )
+
+        // Catalog offers compatible v1.1.0 for alpha and incompatible (minHostVersion 0.9.0) v2.0.0 for beta
+        http.registerJSON(
+            url: "https://github.com/CrxusDonts/DontsTool-Plugins/releases/latest/download/catalog.json",
+            json: """
+            {
+              "schemaVersion": 1,
+              "sourceName": "Official",
+              "plugins": [
+                { "id": "com.donts.alpha", "name": "Alpha", "version": "1.1.0", "minHostVersion": "0.5.0" },
+                { "id": "com.donts.beta", "name": "Beta", "version": "2.0.0", "minHostVersion": "0.9.0" }
+              ]
+            }
+            """
+        )
+        _ = try await installer.fetchCatalog(for: source)
+        let requestCountAfterFetch = http.requestedURLs.count
+
+        // Only compatible update (alpha) is counted, with zero extra network calls
+        #expect(installer.availableUpdateCount == 1)
+        #expect(installer.availableUpdates.map(\.id) == ["com.donts.alpha"])
+        #expect(installer.availableUpdates.first?.installedVersion == "1.0.0")
+        #expect(installer.availableUpdates.first?.latestVersion == "1.1.0")
+        #expect(installer.availableUpdate(for: "com.donts.beta") == nil)
+        #expect(http.requestedURLs.count == requestCountAfterFetch)
+        #expect(sandbox.manager.isCompatible(minHostVersion: "0.2.14"))
+        #expect(!sandbox.manager.isCompatible(minHostVersion: "0.9.0"))
+
+        await sandbox.manager.shutdown()
+    }
+
+    @Test func pluginSettingsStoreHandlesTypedPreferencesAndRequiredChecks() {
+        let suite = "PluginSettingsStoreTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = PluginSettingsStore(defaults: defaults)
+        let secrets = MemorySecretStore()
+        let pluginID = "com.donts.typed"
+
+        let engineSpec = PluginPreferenceSpec(
+            key: "defaultEngine",
+            type: "select",
+            title: "引擎",
+            defaultValue: "ai",
+            options: [
+                PluginPreferenceOption(value: "ai", label: "AI"),
+                PluginPreferenceOption(value: "local", label: "离线")
+            ]
+        )
+        let autoCopySpec = PluginPreferenceSpec(key: "autoCopy", type: "boolean", title: "自动复制", defaultValue: "true")
+        let scopeSpec = PluginPreferenceSpec(key: "scope", type: "string", title: "范围", required: true)
+        let tokenSpec = PluginPreferenceSpec(key: "token", type: "secret", title: "密钥", required: true)
+
+        let manifest = ResolvedPluginManifest(
+            id: pluginID,
+            name: "Typed",
+            version: "1.0.0",
+            description: nil,
+            minHostVersion: nil,
+            origin: .user,
+            directoryURL: URL(fileURLWithPath: "/tmp/typed"),
+            keywords: ["typed"],
+            supportsGlobalSearch: false,
+            globalAliases: [],
+            phase: .slow,
+            runsOnEmptyArgument: false,
+            priority: 30,
+            iconPath: nil,
+            legacyProviderID: nil,
+            homeEntry: nil,
+            runtimeMode: .daemon,
+            executableURL: URL(fileURLWithPath: "/usr/bin/true"),
+            arguments: [],
+            timeout: .seconds(1),
+            idleTimeout: .seconds(60),
+            permissions: [.secrets],
+            preferences: [engineSpec, autoCopySpec, scopeSpec, tokenSpec],
+            uiEntryURL: nil
+        )
+
+        #expect(store.selectValue(for: engineSpec, pluginID: pluginID) == "ai")
+        #expect(store.boolValue(for: autoCopySpec, pluginID: pluginID) == true)
+        #expect(store.missingRequiredPreferenceKeys(for: manifest, secrets: secrets) == ["scope", "token"])
+        #expect(store.hasMissingRequiredPreferences(for: manifest, secrets: secrets))
+
+        store.setPreferenceValue("local", pluginID: pluginID, key: "defaultEngine")
+        store.setBoolValue(false, pluginID: pluginID, key: "autoCopy")
+        store.setPreferenceValue("~/Projects", pluginID: pluginID, key: "scope")
+        store.setSecret("sk-secret", forPluginID: pluginID, key: "token", using: secrets)
+
+        #expect(store.selectValue(for: engineSpec, pluginID: pluginID) == "local")
+        #expect(store.isCustomValue(for: engineSpec, pluginID: pluginID))
+        #expect(store.boolValue(for: autoCopySpec, pluginID: pluginID) == false)
+        #expect(store.hasStoredSecret(forPluginID: pluginID, key: "token", using: secrets))
+        #expect(!store.hasMissingRequiredPreferences(for: manifest, secrets: secrets))
+
+        store.resetPreferenceValue(pluginID: pluginID, key: "defaultEngine")
+        #expect(store.selectValue(for: engineSpec, pluginID: pluginID) == "ai")
+        #expect(!store.isCustomValue(for: engineSpec, pluginID: pluginID))
+    }
 }

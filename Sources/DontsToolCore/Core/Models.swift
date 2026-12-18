@@ -104,6 +104,7 @@ public enum ActionPresentation: Sendable {
 public enum FileActionKind: Sendable {
     case reveal
     case copyPath
+    case copyURL
 }
 
 public struct ItemAction {
@@ -112,6 +113,10 @@ public struct ItemAction {
     public let presentation: ActionPresentation
     public let symbol: String?
     public let fileAction: FileActionKind?
+    public let refreshesResults: Bool
+    /// 当动作在 `run` 内部已自行处理刷新（如 Sidecar 插件由 `PluginHostContext.apply` 触发并受 `refresh` 权限校验）时为 `true`，
+    /// 供启动器控制器避免在 `.keepPanelOpen` 完成后重复触发二次刷新。
+    public let handlesRefreshInternally: Bool
     public let run: @MainActor () async throws -> Void
 
     public init(
@@ -120,6 +125,8 @@ public struct ItemAction {
         presentation: ActionPresentation = .dismissThenRun,
         symbol: String? = nil,
         fileAction: FileActionKind? = nil,
+        refreshesResults: Bool = false,
+        handlesRefreshInternally: Bool = false,
         run: @escaping @MainActor () async throws -> Void
     ) {
         self.id = id
@@ -127,7 +134,21 @@ public struct ItemAction {
         self.presentation = presentation
         self.symbol = symbol
         self.fileAction = fileAction
+        self.refreshesResults = refreshesResults
+        self.handlesRefreshInternally = handlesRefreshInternally
         self.run = run
+    }
+
+    public var isCopyTargetAction: Bool {
+        fileAction == .copyPath
+            || fileAction == .copyURL
+            || id == "app.copyPath"
+            || id.hasSuffix(".copyPath")
+            || id.hasSuffix(".copyURL")
+    }
+
+    public var isCopyURLAction: Bool {
+        fileAction == .copyURL || id.hasSuffix(".copyURL")
     }
 }
 
@@ -187,9 +208,73 @@ public struct SearchItem: Identifiable {
     public var primaryAction: ItemAction? { actions.first }
     public var secondaryAction: ItemAction? { actions.dropFirst().first }
 
+    /// 通用 `⌘↵` 次动作：文件条目优先返回 `reveal`，其余回退第二动作。
+    public var resolvedSecondaryAction: ItemAction? {
+        fileAction(.reveal) ?? secondaryAction
+    }
+
+    /// 通用 `⌘⇧C` 复制动作：依次匹配文件 `copyPath`、`app.copyPath`、`.copyPath` 与 `.copyURL`。
+    public var copyTargetAction: ItemAction? {
+        fileAction(.copyPath) ?? actions.first(where: \.isCopyTargetAction)
+    }
+
     public func fileAction(_ kind: FileActionKind) -> ItemAction? {
         guard case .file = icon else { return nil }
         return actions.first { $0.fileAction == kind }
+    }
+}
+
+public struct EmptyQueryHint: Equatable, Sendable {
+    public let title: String
+    public let subtitle: String?
+    public let examples: [String]
+    public let symbol: String?
+    public let tint: IconTint
+
+    public var example: String? { examples.first }
+
+    public init(
+        title: String,
+        subtitle: String? = nil,
+        examples: [String] = [],
+        symbol: String? = nil,
+        tint: IconTint = .mist
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.examples = examples
+        self.symbol = symbol
+        self.tint = tint
+    }
+}
+
+public enum ProviderStatusNoticeKind: Equatable, Sendable {
+    case timeout
+    case error
+    case permissionOrConfig
+    case info
+}
+
+public struct ProviderStatusNotice: Equatable, Sendable {
+    public let kind: ProviderStatusNoticeKind
+    public let message: String
+    public let providerID: String?
+    public let providerName: String?
+
+    public init(
+        kind: ProviderStatusNoticeKind,
+        message: String,
+        providerID: String? = nil,
+        providerName: String? = nil
+    ) {
+        self.kind = kind
+        self.message = message
+        self.providerID = providerID
+        self.providerName = providerName
+    }
+
+    public var isFailure: Bool {
+        kind == .timeout || kind == .error
     }
 }
 
@@ -209,6 +294,8 @@ public protocol ToolProvider: AnyObject {
     var supportsGlobalSearch: Bool { get }
     var runsSlowSearchOnEmptyKeywordArgument: Bool { get }
     var statusNotice: String? { get }
+    var statusNoticeKind: ProviderStatusNoticeKind? { get }
+    var emptyQueryHint: EmptyQueryHint? { get }
 
     func search(_ context: SearchContext) async -> [SearchItem]
     /// 空查询首页展示的轻量工具入口（不得触发磁盘扫描或外部进程）；默认返回 nil。
@@ -220,5 +307,7 @@ extension ToolProvider {
     public var supportsGlobalSearch: Bool { true }
     public var runsSlowSearchOnEmptyKeywordArgument: Bool { false }
     public var statusNotice: String? { nil }
+    public var statusNoticeKind: ProviderStatusNoticeKind? { nil }
+    public var emptyQueryHint: EmptyQueryHint? { nil }
     public func homeToolEntry() -> SearchItem? { nil }
 }

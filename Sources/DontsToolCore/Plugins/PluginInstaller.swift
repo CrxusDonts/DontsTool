@@ -75,6 +75,28 @@ public enum PluginCatalogInstallStatus: Equatable, Sendable {
     case updateAvailable(installedVersion: String, latestVersion: String)
 }
 
+public struct AvailablePluginUpdate: Identifiable, Equatable, Sendable {
+    public var id: String { entry.id }
+    public let source: PluginSource
+    public let entry: PluginCatalogEntry
+    public let catalogURL: URL
+    public let installedVersion: String
+
+    public var latestVersion: String { entry.version }
+
+    public init(
+        source: PluginSource,
+        entry: PluginCatalogEntry,
+        catalogURL: URL,
+        installedVersion: String
+    ) {
+        self.source = source
+        self.entry = entry
+        self.catalogURL = catalogURL
+        self.installedVersion = installedVersion
+    }
+}
+
 public enum PluginInstallerError: LocalizedError, Equatable, Sendable {
     case invalidSourceLocation(String)
     case catalogNotFound(String)
@@ -476,6 +498,36 @@ public final class PluginInstaller: ObservableObject {
         return .upToDate(installedVersion: installedVersion)
     }
 
+    public func isCompatible(entry: PluginCatalogEntry) -> Bool {
+        entry.isCompatible(withHostVersion: hostVersion)
+    }
+
+    /// 仅基于内存中已拉取的 `catalogsBySourceID` 计算兼容当前宿主的可更新插件列表，不在启动或后台主动联网。
+    public var availableUpdates: [AvailablePluginUpdate] {
+        guard !catalogsBySourceID.isEmpty else { return [] }
+        var updates: [AvailablePluginUpdate] = []
+        var seenIDs: Set<String> = []
+        for record in pluginManager.records where record.status == .loaded {
+            guard seenIDs.insert(record.id).inserted,
+                  let match = availableUpdate(for: record.id),
+                  let installed = installedVersion(for: record.id) else {
+                continue
+            }
+            updates.append(AvailablePluginUpdate(
+                source: match.source,
+                entry: match.entry,
+                catalogURL: match.catalogURL,
+                installedVersion: installed
+            ))
+        }
+        return updates
+    }
+
+    /// 仅基于内存中已拉取的 `catalogsBySourceID` 计算可用更新数量（供设置页侧栏与分段微标使用）。
+    public var availableUpdateCount: Int {
+        availableUpdates.count
+    }
+
     public func availableUpdate(
         for pluginID: String
     ) -> (source: PluginSource, entry: PluginCatalogEntry, catalogURL: URL)? {
@@ -487,7 +539,8 @@ public final class PluginInstaller: ObservableObject {
             guard let entry = fetched.catalog.plugins.first(where: { $0.id == trimmedID }) else {
                 continue
             }
-            guard case .updateAvailable = catalogEntryStatus(for: entry) else {
+            guard case .updateAvailable = catalogEntryStatus(for: entry),
+                  isCompatible(entry: entry) else {
                 continue
             }
             if let metadata,
@@ -562,7 +615,12 @@ public final class PluginInstaller: ObservableObject {
                     subpath: nil,
                     sha256: nil,
                     ed25519Signature: nil,
-                    official: false
+                    official: false,
+                    category: manifest.category,
+                    keywords: manifest.keywords,
+                    symbol: manifest.homeEntry?.symbol,
+                    tint: manifest.homeEntry?.tint,
+                    permissions: manifest.permissions?.map(\.rawValue)
                 )
                 let catalog = PluginCatalog(
                     schemaVersion: 1,

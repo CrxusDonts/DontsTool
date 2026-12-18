@@ -113,4 +113,54 @@ struct PluginCatalogTests {
             existingMetadata: existing
         ))
     }
+
+    @Test func decodesExtendedCatalogMetadataAndToleratesUnknownPermissions() throws {
+        let json = """
+        {
+          "schemaVersion": 1,
+          "sourceName": "DontsTool 官方插件集",
+          "plugins": [
+            {
+              "id": "com.donts.chrome",
+              "name": "Google Chrome",
+              "summary": "搜索标签页、书签与历史",
+              "version": "1.3.0",
+              "minHostVersion": "0.5.0",
+              "official": true,
+              "category": "Productivity",
+              "keywords": ["Chrome", "ch", "tab", "ch"],
+              "symbol": "globe",
+              "tint": "mist",
+              "permissions": ["clipboard.write", "refresh", "future.experimentalPermission"]
+            },
+            {
+              "id": "com.donts.legacy",
+              "name": "Legacy Plugin",
+              "version": "1.0.0"
+            }
+          ]
+        }
+        """
+
+        let catalog = try PluginCatalogValidator.decodeAndValidate(Data(json.utf8))
+        #expect(catalog.plugins.count == 2)
+
+        let chrome = catalog.plugins[0]
+        #expect(chrome.normalizedCategory == "productivity")
+        #expect(chrome.normalizedKeywords == ["chrome", "ch", "tab"])
+        #expect(chrome.symbol == "globe")
+        #expect(chrome.resolvedTint == .mist)
+        #expect(chrome.permissions == ["clipboard.write", "refresh", "future.experimentalPermission"])
+        #expect(chrome.knownPermissions == [.clipboardWrite, .refresh])
+        #expect(chrome.isCompatible(withHostVersion: "0.6.0"))
+        #expect(chrome.isCompatible(withHostVersion: "0.5.0"))
+        #expect(!chrome.isCompatible(withHostVersion: "0.4.9"))
+
+        let legacy = catalog.plugins[1]
+        #expect(legacy.normalizedCategory == nil)
+        #expect(legacy.normalizedKeywords.isEmpty)
+        #expect(legacy.resolvedTint == .mist)
+        #expect(legacy.permissions == nil)
+        #expect(legacy.isCompatible(withHostVersion: "0.1.0"))
+    }
 }
