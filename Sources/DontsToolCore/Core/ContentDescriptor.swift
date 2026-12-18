@@ -20,6 +20,11 @@ public struct ContentDescriptor: Equatable, Sendable {
     public let characterCount: Int
     public let isTruncatedForCompactPreview: Bool
     public let timestampHint: String?
+    public let base64DecodedPreview: String?
+
+    public var inlineHint: String? {
+        timestampHint ?? base64DecodedPreview
+    }
 
     public init?(text: String, timeZone: TimeZone = .current) {
         guard text.utf8.count <= ToolOperations.textByteLimit else { return nil }
@@ -36,10 +41,12 @@ public struct ContentDescriptor: Equatable, Sendable {
             kind = .json
             displayTitle = "JSON 内容"
             timestampHint = nil
+            base64DecodedPreview = nil
         } else if Self.webURL(in: trimmed) != nil {
             kind = .url
             displayTitle = "网页链接"
             timestampHint = nil
+            base64DecodedPreview = nil
         } else if let detected = ToolOperations.detectTimestamp(in: trimmed, timeZone: timeZone) {
             kind = .timestamp
             displayTitle = detected.kind.displayName
@@ -48,10 +55,16 @@ public struct ContentDescriptor: Equatable, Sendable {
             } else {
                 timestampHint = "\(detected.result.seconds) 秒"
             }
+            base64DecodedPreview = nil
         } else {
             kind = .text
             displayTitle = "文本内容"
             timestampHint = nil
+            if let decoded = TextTransformers.decodeReadableBase64(trimmed) {
+                base64DecodedPreview = Self.makeCompactPreview(from: decoded.trimmingCharacters(in: .whitespacesAndNewlines)).text
+            } else {
+                base64DecodedPreview = nil
+            }
         }
 
         if countLines > 1 {
@@ -75,6 +88,7 @@ public struct ContentDescriptor: Equatable, Sendable {
         characterCount = 0
         isTruncatedForCompactPreview = true
         timestampHint = nil
+        base64DecodedPreview = nil
     }
 
     private static func makeCompactPreview(from trimmed: String) -> (text: String, truncated: Bool) {

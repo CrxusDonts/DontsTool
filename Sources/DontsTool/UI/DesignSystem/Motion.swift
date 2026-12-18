@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 每次读取都遵循当前系统的“减少动态效果”设置。
+/// Fog Stack 动效令牌：每次读取均遵循当前系统的“减弱动态效果”设置。
 enum Motion {
     static var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -11,10 +11,16 @@ enum Motion {
         reduceMotion ? 0.001 : milliseconds / 1000
     }
 
-    static var panelEnter: Double { duration(200) }
+    // MARK: - 时长令牌（ms -> s）
+
+    static var panelEnter: Double { duration(180) }
     static var panelExit: Double { duration(120) }
-    static var rowHover: Double { duration(100) }
-    static var selectionChange: Double { duration(140) }
+    static var panelHeightMorph: Double { duration(160) }
+    static var pinnedStripCollapse: Double { duration(150) }
+    static var selectionChange: Double { duration(130) }
+    static var drawerRise: Double { duration(180) }
+    static var pressTactile: Double { duration(90) }
+    static var rowHover: Double { duration(90) }
     static var listUpdate: Double { duration(120) }
     static var toastIn: Double { duration(180) }
     static var toastOut: Double { duration(140) }
@@ -22,27 +28,55 @@ enum Motion {
     static var settingsSwitch: Double { duration(160) }
     static var spinnerPeriod: Double { duration(800) }
 
+    // MARK: - 缓动与物理弹簧
+
     static var enterEasing: Animation {
         .timingCurve(0.2, 0.8, 0.2, 1, duration: panelEnter)
     }
+
     static var exitEasing: Animation {
         .timingCurve(0.4, 0, 1, 1, duration: panelExit)
     }
+
+    static var heightMorphEasing: Animation {
+        reduceMotion
+            ? .linear(duration: 0.001)
+            : .spring(response: 0.22, dampingFraction: 0.88)
+    }
+
+    static var pinnedStripEasing: Animation {
+        .easeOut(duration: pinnedStripCollapse)
+    }
+
+    static var selectionGlide: Animation {
+        .timingCurve(0.2, 0.8, 0.2, 1, duration: selectionChange)
+    }
+
+    static var drawerEasing: Animation {
+        reduceMotion
+            ? .linear(duration: 0.001)
+            : .spring(response: 0.24, dampingFraction: 0.86)
+    }
+
+    static var pressEasing: Animation {
+        .easeOut(duration: pressTactile)
+    }
+
+    static var paletteEasing: Animation {
+        drawerEasing
+    }
+
     static var easeOut: Animation { .easeOut(duration: selectionChange) }
     static var listEasing: Animation { .easeOut(duration: listUpdate) }
+
     static var switchEasing: Animation {
         .timingCurve(0.22, 1, 0.36, 1, duration: settingsSwitch)
     }
-    static var selectionGlide: Animation {
-        .timingCurve(0.2, 0.8, 0.2, 1, duration: duration(160))
-    }
-    static var paletteEasing: Animation {
-        .timingCurve(0.2, 0.8, 0.2, 1, duration: duration(140))
-    }
+
     static var contentEasing: Animation { .easeOut(duration: listUpdate) }
     static var hoverEasing: Animation { .easeOut(duration: rowHover) }
 
-    /// 与交互稿的 cubic-bezier(.2,.8,.2,1) 使用相同的时间曲线。
+    /// 与面板进出场曲线 `cubic-bezier(0.2, 0.8, 0.2, 1)` 同步（CADisplayLink 驱动）。
     static func panelProgress(_ progress: Double, dismissing: Bool) -> Double {
         let x = min(1, max(0, progress))
         if dismissing { return x * x }

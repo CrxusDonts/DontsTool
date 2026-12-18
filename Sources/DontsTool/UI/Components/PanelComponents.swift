@@ -111,6 +111,8 @@ struct GroupHeader: View {
 
     private var title: String {
         switch group {
+        case .instant:
+            "即时结果"
         case .app:
             isDefaultList ? "常用" : "应用"
         case .tool:

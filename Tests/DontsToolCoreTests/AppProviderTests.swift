@@ -205,8 +205,9 @@ struct AppProviderTests {
     }
 
     @Test(arguments: [
-        ("", ["Bravo", "Zulu"]),
-        ("recent", ["Bravo", "Zulu"]),
+        ("", ["Zulu", "Bravo", "Alpha"]),
+        ("frecency", ["Zulu", "Bravo", "Alpha"]),
+        ("recent", ["Bravo", "Zulu", "Alpha"]),
         ("frequency", ["Zulu", "Bravo", "Alpha"]),
         ("name", ["Alpha", "Bravo", "Zulu"])
     ])
@@ -325,13 +326,13 @@ struct AppProviderTests {
             settings: SettingsStore(defaults: defaults, systemLanguageCode: "en"),
             usage: usage, launcher: launcher, feedback: MockFeedback())
         let empty = await provider.search(SearchContext(rawQuery: "", mode: .global))
-        #expect(empty.isEmpty)
+        #expect(empty.map(\.title) == ["Safari"])
         let results = await provider.search(SearchContext(rawQuery: "saf", mode: .global))
         #expect(results.map(\.title) == ["Safari"])
         try await results[0].primaryAction?.run()
         #expect(usage.record(for: "/Applications/Safari.app") == nil)
         let afterFailure = await provider.search(SearchContext(rawQuery: "", mode: .global))
-        #expect(afterFailure.isEmpty)
+        #expect(afterFailure.map(\.title) == ["Safari"])
     }
 
     @Test func migratedCountsRemainUsableButDoNotInventRecentLaunchTimes() async throws {
@@ -340,22 +341,28 @@ struct AppProviderTests {
         defer { defaults.removePersistentDomain(forName: name) }
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let path = "/Applications/Safari.app"
+        let recentPath = "/Applications/Notes.app"
         defaults.set(try JSONEncoder().encode([path: UsageStore.Record(count: 3, lastUsed: now)]), forKey: "dontstool.usage.records")
         let usage = UsageStore(defaults: defaults, now: { now })
+        usage.recordUse(of: recentPath, at: now.addingTimeInterval(-60))
         let settings = SettingsStore(defaults: defaults, systemLanguageCode: "en")
+        settings.setApplicationSortOrder(.recent)
         let index = AppIndex(scanner: AppScanner(roots: []))
-        index.setAppsForTesting([makeEntry("Safari", path: path)])
+        index.setAppsForTesting([
+            makeEntry("Safari", path: path),
+            makeEntry("Notes", path: recentPath)
+        ])
         let provider = AppProvider(index: index, settings: settings, usage: usage,
                                    launcher: MockAppLauncher(), feedback: MockFeedback())
         let recent = await provider.search(SearchContext(rawQuery: "", mode: .global))
-        #expect(recent.isEmpty)
+        #expect(recent.map(\.title) == ["Notes", "Safari"])
         settings.setApplicationSortOrder(.frequency)
         let frequent = await provider.search(SearchContext(rawQuery: "", mode: .global))
-        #expect(frequent.map(\.title) == ["Safari"])
+        #expect(frequent.map(\.title) == ["Safari", "Notes"])
         try await frequent[0].primaryAction?.run()
         settings.setApplicationSortOrder(.recent)
         let opened = await provider.search(SearchContext(rawQuery: "", mode: .global))
-        #expect(opened.map(\.title) == ["Safari"])
+        #expect(opened.map(\.title) == ["Safari", "Notes"])
         #expect(usage.record(for: path)?.count == 4)
         #expect(usage.record(for: path)?.lastUsed == now)
     }
@@ -399,7 +406,7 @@ struct AppProviderTests {
         )
 
         let items = await provider.search(SearchContext(rawQuery: "saf", mode: .global))
-        #expect(items[0].actions.map(\.id) == ["app.open", "app.reveal", "app.quit", "app.copyPath"])
+        #expect(items[0].actions.map(\.id) == ["app.open", "app.togglePin", "app.reveal", "app.quit", "app.copyPath"])
 
         try await items[0].actions.first(where: { $0.id == "app.copyPath" })?.run()
         #expect(clipboard.written == ["/Applications/Safari.app"])
@@ -429,5 +436,46 @@ struct AppProviderTests {
         let items = await provider.search(SearchContext(rawQuery: "saf", mode: .global))
         try await items[0].actions.first(where: { $0.id == "app.quit" })?.run()
         #expect(feedback.messages == ["应用未在运行或无法退出"])
+    }
+
+    @Test func pinnedAppsTakeLeadingSlotsAndCapsAtSixWithColdStartFallback() async throws {
+        let defaultsName = "dontstool.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: defaultsName)!
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let settings = SettingsStore(defaults: defaults, systemLanguageCode: "en")
+        let usage = UsageStore(defaults: defaults)
+        let index = AppIndex(scanner: AppScanner(roots: []))
+        let entries = [
+            AppEntry(id: "/Applications/Zeta.app", displayName: "Zeta", bundleID: "com.example.zeta", url: URL(fileURLWithPath: "/Applications/Zeta.app"), modifiedAt: nil),
+            AppEntry(id: "/Applications/Alpha.app", displayName: "Alpha", bundleID: "com.example.alpha", url: URL(fileURLWithPath: "/Applications/Alpha.app"), modifiedAt: nil),
+            AppEntry(id: "/Applications/Safari.app", displayName: "Safari", bundleID: "com.apple.Safari", url: URL(fileURLWithPath: "/Applications/Safari.app"), modifiedAt: nil),
+            AppEntry(id: "/Applications/Terminal.app", displayName: "Terminal", bundleID: "com.apple.Terminal", url: URL(fileURLWithPath: "/Applications/Terminal.app"), modifiedAt: nil),
+            AppEntry(id: "/Applications/Beta.app", displayName: "Beta", bundleID: "com.example.beta", url: URL(fileURLWithPath: "/Applications/Beta.app"), modifiedAt: nil),
+            AppEntry(id: "/Applications/Gamma.app", displayName: "Gamma", bundleID: "com.example.gamma", url: URL(fileURLWithPath: "/Applications/Gamma.app"), modifiedAt: nil),
+            AppEntry(id: "/Applications/Delta.app", displayName: "Delta", bundleID: "com.example.delta", url: URL(fileURLWithPath: "/Applications/Delta.app"), modifiedAt: nil)
+        ]
+        index.setAppsForTesting(entries)
+        settings.pinApp("com.example.zeta")
+
+        let provider = AppProvider(
+            index: index,
+            settings: settings,
+            usage: usage,
+            launcher: MockAppLauncher(),
+            feedback: MockFeedback()
+        )
+
+        let homeApps = await provider.search(SearchContext(rawQuery: "", mode: .global))
+        #expect(homeApps.count == 6)
+        #expect(homeApps.first?.title == "Zeta")
+        #expect(homeApps.first?.isPinned == true)
+        #expect(homeApps[1].title == "Safari")
+        #expect(homeApps[1].isPinned == false)
+        #expect(homeApps[2].title == "Terminal")
+
+        let pinAction = try #require(homeApps[1].actions.first(where: { $0.id == "app.togglePin" }))
+        #expect(pinAction.presentation == .keepPanelOpen)
+        try await pinAction.run()
+        #expect(settings.pinnedAppBundleIDs == ["com.example.zeta", "com.apple.Safari"])
     }
 }

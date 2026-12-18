@@ -72,6 +72,24 @@ public final class ToolSession: ObservableObject {
         case .translation: return "翻译"
         }
     }
+    public static let uuidCountPresets = ToolOperations.uuidCountPresets
+
+    public var parsedUUIDCount: Int? {
+        try? ToolOperations.validatedUUIDCount(from: uuidCount)
+    }
+
+    public func setUUIDCount(_ count: Int) {
+        let clamped = max(ToolOperations.uuidCountRange.lowerBound, min(ToolOperations.uuidCountRange.upperBound, count))
+        let next = String(clamped)
+        if uuidCount != next {
+            uuidCount = next
+        }
+    }
+
+    public func selectUUIDPreset(_ preset: Int) {
+        setUUIDCount(preset)
+    }
+
     public init(kind: ToolKind, translator: TranslationServicing? = nil) {
         self.kind = kind; self.translator = translator; self.mode = kind.defaultMode
         if kind == .uuid { output = UUID().uuidString.lowercased(); isFresh = true; hasResult = true; status = "已生成 1 条 UUID v4" }

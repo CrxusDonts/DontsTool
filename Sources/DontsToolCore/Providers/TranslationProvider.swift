@@ -21,7 +21,14 @@ public final class TranslationProvider: ToolProvider {
         case .keyword(let providerID, let keyword, _) where providerID == id:
             return [ToolKind.translation.entry(providerID: id, keyword: keyword, input: context.query.isEmpty ? nil : context.query, opener: toolOpener)]
         case .global:
-            let entry = context.query.isEmpty || ToolKind.translation.matches(context.query) ? [ToolKind.translation.entry(providerID: id, opener: toolOpener)] : []
+            let entry: [SearchItem]
+            if context.query.isEmpty {
+                entry = [ToolKind.translation.entry(providerID: id, opener: toolOpener)]
+            } else if let score = ToolKind.translation.matchScore(for: context.query) {
+                entry = [ToolKind.translation.entry(providerID: id, score: score, opener: toolOpener)]
+            } else {
+                entry = []
+            }
             return ToolDocumentDiscovery.items(query: context.query, translation: true, opener: toolOpener) + entry
         default: return []
         }

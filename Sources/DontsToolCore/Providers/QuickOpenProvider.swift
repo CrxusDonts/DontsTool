@@ -79,7 +79,7 @@ public final class QuickOpenProvider: ToolProvider {
         let key = "quickopen:url:\(url.absoluteString)"
         return SearchItem(
             providerID: id,
-            group: .tool,
+            group: .instant,
             title: "打开网址",
             subtitle: url.absoluteString,
             icon: .symbol(name: "globe", tint: .blue),
@@ -137,7 +137,7 @@ public final class QuickOpenProvider: ToolProvider {
         }
         return SearchItem(
             providerID: id,
-            group: .tool,
+            group: .instant,
             title: "打开 \(url.lastPathComponent)",
             subtitle: PathDisplay.parentDirectory(of: url),
             icon: .file(path: url.path),

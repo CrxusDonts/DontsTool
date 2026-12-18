@@ -217,6 +217,8 @@ public final class SidecarProvider: ToolProvider {
 
     private func mapGroup(_ raw: String?) -> ResultGroup {
         switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "instant":
+            .instant
         case "file":
             .file
         case "shortcut":

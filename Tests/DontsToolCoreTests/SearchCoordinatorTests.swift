@@ -38,12 +38,12 @@ struct SearchCoordinatorTests {
         coordinator.submit("")
         await coordinator.waitForPendingSearch()
         #expect(updates().last?.items.map(\.canonicalKey) == [
-            "tool:translation", "tool:url", "tool:base64", "tool:json", "tool:timestamp", "tool:uuid", "tool:hash",
+            "tool:url", "tool:translation", "tool:base64", "tool:json", "tool:timestamp", "tool:uuid", "tool:hash",
         ])
 
         coordinator.submit("编码")
         await coordinator.waitForPendingSearch()
-        #expect(updates().last?.items.map(\.canonicalKey) == ["tool:base64", "tool:url"])
+        #expect(updates().last?.items.map(\.canonicalKey) == ["tool:url", "tool:base64"])
     }
 
     @MainActor
@@ -89,14 +89,15 @@ struct SearchCoordinatorTests {
         let coordinator = SearchCoordinator(registry: ToolRegistry(providers: providers), usage: usage)
         let updates = collect(coordinator)
 
-        // 未使用任何工具时，默认 8 个工具填满网格，未用过的 homeToolEntry 不挤占默认工具。
+        // Home 态统一单列展示所有已启用工具与插件 homeToolEntry，未用过按预设权重排列。
         coordinator.submit("")
         await coordinator.waitForPendingSearch()
         let initialKeys = updates().last?.items.map(\.canonicalKey) ?? []
-        #expect(initialKeys.count == 8)
-        #expect(!initialKeys.contains(homeEntryKey))
+        #expect(initialKeys.count == 9)
+        #expect(initialKeys.contains(homeEntryKey))
+        #expect(initialKeys.last == homeEntryKey)
 
-        // 按时间先后使用：先高频用 url，再较新用 base64，最后刚用结束进程。
+        // 按 Frecency 排序：url 用了 5 次（最高 Frecency），base64 在 -60s，homeEntryKey 在 -10s。
         let now = Date()
         for _ in 0..<5 { usage.recordUse(of: "tool:url", at: now.addingTimeInterval(-300)) }
         usage.recordUse(of: "tool:base64", at: now.addingTimeInterval(-60))
@@ -105,11 +106,11 @@ struct SearchCoordinatorTests {
         coordinator.submit("")
         await coordinator.waitForPendingSearch()
         let recentKeys = updates().last?.items.map(\.canonicalKey) ?? []
-        #expect(recentKeys.count == 8)
+        #expect(recentKeys.count == 9)
         #expect(Array(recentKeys.prefix(3)) == [
+            "tool:url",
             homeEntryKey,
-            "tool:base64",
-            "tool:url"
+            "tool:base64"
         ])
     }
 
@@ -182,8 +183,8 @@ struct SearchCoordinatorTests {
 
     @Test func groupsAndCapsAreApplied() async {
         let apps = (0..<10).map { makeItem(group: .app, title: "App\($0)", score: Double(10 - $0), canonicalKey: "app\($0)") }
-        let tools = (0..<10).map { makeItem(group: .tool, title: "Tool\($0)", score: Double(10 - $0), canonicalKey: "tool\($0)") }
-        let shortcuts = (0..<10).map { makeItem(group: .shortcut, title: "Shortcut\($0)", score: Double(10 - $0), canonicalKey: "shortcut\($0)") }
+        let tools = (0..<15).map { makeItem(group: .tool, title: "Tool\($0)", score: Double(15 - $0), canonicalKey: "tool\($0)") }
+        let shortcuts = (0..<15).map { makeItem(group: .shortcut, title: "Shortcut\($0)", score: Double(15 - $0), canonicalKey: "shortcut\($0)") }
         let files = [makeItem(group: .file, canonicalKey: "file")]
         let provider = MockProvider(id: "p", searchHandler: { _ in apps + tools + shortcuts + files })
         let coordinator = makeCoordinator([provider])
@@ -194,11 +195,30 @@ struct SearchCoordinatorTests {
 
         let items = updates().last!.items
         #expect(items.filter { $0.group == .app }.count == 8)
-        #expect(items.filter { $0.group == .tool }.count == 8)
+        #expect(items.filter { $0.group == .shortcut }.count == 10)
+        #expect(items.filter { $0.group == .tool }.count == 12)
         #expect(items.first?.group == .app)
-        #expect(items[16].group == .file)
-        #expect(items.filter { $0.group == .shortcut }.count == 8)
-        #expect(items.last?.group == .shortcut)
+        #expect(items[8].group == .shortcut)
+        #expect(items[18].group == .tool)
+        #expect(items.last?.group == .file)
+    }
+
+    @Test func instantAlwaysRanksFirstAndExactShortcutPromotesAboveFuzzyApp() async {
+        let app = MockProvider(id: "app", searchHandler: { _ in
+            [makeItem(group: .app, title: "GitLab Desktop", score: 1900, canonicalKey: "app:gitlab")]
+        })
+        let shortcut = MockProvider(id: "website", searchHandler: { _ in
+            [makeItem(group: .shortcut, title: "GitLab", score: 3000, canonicalKey: "shortcut:gitlab")]
+        })
+        let instant = MockProvider(id: "calc", searchHandler: { _ in
+            [makeItem(group: .instant, title: "2", score: 3000, canonicalKey: "calc:1+1")]
+        })
+        let coordinator = makeCoordinator([app, shortcut, instant])
+        let updates = collect(coordinator)
+
+        coordinator.submit("1+1")
+        await coordinator.waitForPendingSearch()
+        #expect(updates().last?.items.map(\.group) == [.instant, .shortcut, .app])
     }
 
     @Test func keywordModeAllowsUpToThirtyToolItems() async {
@@ -213,16 +233,32 @@ struct SearchCoordinatorTests {
         #expect(updates().last?.items.count == 30)
     }
 
-    @Test func webFallbackIsRemovedWhenLocalResultsExist() async {
-        let local = MockProvider(id: "local", searchHandler: { _ in [makeItem(group: .app, canonicalKey: "app")] })
+    @Test func webFallbackFollowsThreeStageRules() async {
         let web = MockProvider(id: "web", searchHandler: { _ in [makeItem(group: .web, canonicalKey: "web")] })
-        let coordinator = makeCoordinator([local, web])
-        let updates = collect(coordinator)
 
-        coordinator.submit("q")
-        await coordinator.waitForPendingSearch()
+        // 1. Strong local hit (>= 1200) hides web fallback
+        let strong = MockProvider(id: "strong", searchHandler: { _ in [makeItem(group: .app, score: 1500, canonicalKey: "app")] })
+        let strongCoordinator = makeCoordinator([strong, web])
+        let strongUpdates = collect(strongCoordinator)
+        strongCoordinator.submit("q")
+        await strongCoordinator.waitForPendingSearch()
+        #expect(strongUpdates().last?.items.map(\.group) == [.app])
 
-        #expect(updates().last?.items.map(\.group) == [.app])
+        // 2. Weak local hit (< 1200, no .instant) keeps 1 web fallback at bottom
+        let weak = MockProvider(id: "weak", searchHandler: { _ in [makeItem(group: .app, score: 650, canonicalKey: "app-weak")] })
+        let weakCoordinator = makeCoordinator([weak, web])
+        let weakUpdates = collect(weakCoordinator)
+        weakCoordinator.submit("q")
+        await weakCoordinator.waitForPendingSearch()
+        #expect(weakUpdates().last?.items.map(\.group) == [.app, .web])
+
+        // 3. Instant hit always hides web fallback even if score < 1200
+        let instant = MockProvider(id: "instant", searchHandler: { _ in [makeItem(group: .instant, score: 900, canonicalKey: "inst")] })
+        let instantCoordinator = makeCoordinator([instant, web])
+        let instantUpdates = collect(instantCoordinator)
+        instantCoordinator.submit("q")
+        await instantCoordinator.waitForPendingSearch()
+        #expect(instantUpdates().last?.items.map(\.group) == [.instant])
     }
 
     @Test func webFallbackSurvivesWithoutLocalResults() async {

@@ -119,6 +119,21 @@ struct ToolSessionTests {
         #expect(translator.cancelled == 2)
         #expect(session.output.isEmpty)
     }
+
+    @Test func uuidPresetsAndClampingGenerateExpectedLines() async {
+        let session = ToolSession(kind: .uuid)
+        #expect(ToolSession.uuidCountPresets == [1, 5, 10, 20])
+        session.selectUUIDPreset(10)
+        #expect(session.uuidCount == "10")
+        #expect(session.parsedUUIDCount == 10)
+        await session.perform()
+        #expect(session.output.split(separator: "\n").count == 10)
+
+        session.setUUIDCount(5000)
+        #expect(session.uuidCount == "1000")
+        session.setUUIDCount(0)
+        #expect(session.uuidCount == "1")
+    }
 }
 @MainActor private final class SuspendedTranslator: TranslationServicing {
     var isConfigured = true

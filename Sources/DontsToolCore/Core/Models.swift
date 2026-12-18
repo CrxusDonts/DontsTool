@@ -55,11 +55,12 @@ public struct KeywordRoute: Equatable, Sendable {
 }
 
 public enum ResultGroup: Int, CaseIterable, Comparable, Sendable {
-    case app = 0
-    case tool = 1
-    case file = 2
-    case web = 3
-    case shortcut = 4
+    case instant = 0
+    case app = 1
+    case shortcut = 2
+    case tool = 3
+    case file = 4
+    case web = 5
 
     public static func < (lhs: ResultGroup, rhs: ResultGroup) -> Bool {
         lhs.rawValue < rhs.rawValue
@@ -77,6 +78,12 @@ public enum IconTint: String, CaseIterable, Sendable {
     case purple
     case indigo
     case gray
+
+    public static let sage: IconTint = .green
+    public static let oat: IconTint = .amber
+    public static let milkTea: IconTint = .orange
+    public static let blush: IconTint = .red
+    public static let mist: IconTint = .sky
 }
 
 public enum ItemIcon: Equatable, Sendable {
@@ -147,6 +154,7 @@ public struct SearchItem: Identifiable {
     /// 行尾展示的关键词标签（json、tr 等），仅提示类结果使用。
     public let keyword: String?
     public let badge: SearchItemBadge?
+    public let isPinned: Bool
 
     public init(
         id: String? = nil,
@@ -159,7 +167,8 @@ public struct SearchItem: Identifiable {
         canonicalKey: String,
         actions: [ItemAction],
         keyword: String? = nil,
-        badge: SearchItemBadge? = nil
+        badge: SearchItemBadge? = nil,
+        isPinned: Bool = false
     ) {
         self.id = id ?? "\(providerID):\(canonicalKey)"
         self.providerID = providerID
@@ -172,6 +181,7 @@ public struct SearchItem: Identifiable {
         self.actions = actions
         self.keyword = keyword
         self.badge = badge
+        self.isPinned = isPinned
     }
 
     public var primaryAction: ItemAction? { actions.first }

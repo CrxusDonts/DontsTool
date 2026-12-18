@@ -50,7 +50,9 @@ public final class NotesProvider: ToolProvider {
             let query = context.query
             let aliases = ["便笺", "笔记", "速记", "note", "notes"]
             guard query.isEmpty || aliases.contains(where: { FuzzyMatcher.score(query: query, candidate: $0) != nil }) else { return [] }
-            return [newNoteEntry(scoped: false)]
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let score: Double = query.isEmpty ? 2000 : (aliases.contains(trimmed) ? 2600 : 1400)
+            return [newNoteEntry(scoped: false, score: score)]
         case .keyword(let providerID, let keyword, _) where providerID == id:
             guard keywords.contains(keyword.lowercased()) else { return [] }
             let trimmed = context.query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -78,7 +80,7 @@ public final class NotesProvider: ToolProvider {
         }
     }
 
-    private func newNoteEntry(scoped: Bool) -> SearchItem {
+    private func newNoteEntry(scoped: Bool, score: Double = 2000) -> SearchItem {
         let settings = settings
         let opener = opener
         let usage = usage
@@ -90,7 +92,7 @@ public final class NotesProvider: ToolProvider {
             title: scoped ? "新建空白便笺" : "便笺",
             subtitle: scoped ? "打开工作台记录文字、代码和图片" : (keyword.map { "输入 \($0) 搜索、速记或查看最近便笺 · 回车新建" } ?? "记录文字、代码和图片 · 回车新建便笺"),
             icon: .symbol(name: "note.text", tint: .amber),
-            score: 2000,
+            score: score,
             canonicalKey: Self.entryCanonicalKey,
             actions: [ItemAction(id: "notes.create", title: "新建便笺", presentation: .openWindow, symbol: "square.and.pencil") {
                 guard settings.isProviderEnabled(id), !Task.isCancelled else { return }

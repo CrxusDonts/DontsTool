@@ -5,6 +5,7 @@ public enum SyncConfigMerger: Sendable {
     private static let knownSettingsKeys: Set<String> = [
         "hotKey",
         "applicationSortOrder",
+        "pinnedAppBundleIDs",
         "enabledProviderIDs",
         "fileSearchEnabled",
         "translationTarget",
@@ -194,6 +195,7 @@ public enum SyncConfigMerger: Sendable {
             switch key {
             case "hotKey": "呼出快捷键"
             case "applicationSortOrder": "应用排序方式"
+            case "pinnedAppBundleIDs": "首页固定应用"
             case "enabledProviderIDs": "启用的搜索来源"
             case "fileSearchEnabled": "文件搜索开关"
             case "translationTarget": "翻译目标语言"

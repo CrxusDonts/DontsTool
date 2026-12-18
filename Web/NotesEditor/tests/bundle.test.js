@@ -24,8 +24,11 @@ test('committed offline bundle boots the native API with local resources and res
     assert.equal(dom.window.dontsNote.snapshot().plainText, '离线便笺');
     assert.equal(messages.filter(message => message.type === 'change').length, 0);
     const css = await readFile(new URL('editor.css', resources), 'utf8');
-    assert.match(css, /#18181a/);
-    assert.match(css, /#fafafb/);
+    assert.match(css, /#17181a/i);
+    assert.match(css, /#e9ebec/i);
+    assert.match(css, /--code-bg/);
+    assert.match(css, /--toolbar-active-bg/);
+    assert.match(css, /--toolbar-active-fg/);
     const notices = await readFile(new URL('THIRD_PARTY_NOTICES.txt', resources), 'utf8');
     assert.match(notices, /@tiptap\/core@3\.34\.0/);
     assert.match(notices, /prosemirror-view/);

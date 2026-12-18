@@ -37,6 +37,9 @@ struct ToolOperationsTests {
         #expect(try ToolOperations.uuids(count: 1, uppercase: true, hyphens: false)[0].count == 32)
         #expect(throws: (any Error).self) { try ToolOperations.uuids(count: 1001, uppercase: false, hyphens: true) }
         #expect(throws: (any Error).self) { try ToolOperations.uuids(count: 0, uppercase: false, hyphens: true) }
+        #expect(ToolOperations.uuidCountPresets == [1, 5, 10, 20])
+        #expect(try ToolOperations.validatedUUIDCount(from: " 20 ") == 20)
+        #expect(throws: (any Error).self) { try ToolOperations.validatedUUIDCount(from: "0") }
     }
     @Test(arguments: ["2023-02-30T12:00:00Z", "2023-02-29T12:00:00+01:00", "2023-11-14T24:00:00Z", "2023-11-14T22:13:20Ztrailing", "2023-02-30T12:00:00.123Z"])
     func rejectsImpossibleOrPartialISODates(_ input: String) {

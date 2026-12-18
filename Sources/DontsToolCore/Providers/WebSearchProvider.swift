@@ -69,7 +69,7 @@ public final class WebSearchProvider: ToolProvider {
     private func entry(for engine: SearchEngineDefinition, defaultHint: Bool = false) -> SearchItem {
         let prefill = self.prefill
         let keyword = engine.keyword
-        return SearchItem(providerID: id, group: .tool,
+        return SearchItem(providerID: id, group: defaultHint ? .shortcut : .tool,
             title: defaultHint ? "网页搜索" : "\(engine.name) 搜索",
             subtitle: defaultHint ? "默认引擎：\(engine.name)" : "输入 \(engine.keyword) 搜索内容 · 回车填入快捷词",
             icon: .symbol(name: "globe", tint: .blue), score: defaultHint ? 900 : 950,

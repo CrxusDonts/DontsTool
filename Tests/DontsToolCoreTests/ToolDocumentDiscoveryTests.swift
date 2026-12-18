@@ -30,7 +30,7 @@ struct ToolDocumentDiscoveryTests {
         coordinator.submit(query)
         await coordinator.waitForPendingSearch()
 
-        #expect(results.filter { $0.group == .tool }.count == 8)
+        #expect(results.filter { $0.group == .tool }.count == 12)
         #expect(results.contains { $0.canonicalKey.hasPrefix("window:") })
         let entry = try #require(results.first { $0.canonicalKey == entryKey })
         try await entry.primaryAction?.run()

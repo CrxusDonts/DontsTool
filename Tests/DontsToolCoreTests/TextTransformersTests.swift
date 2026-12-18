@@ -30,6 +30,16 @@ struct TextTransformersTests {
         }
     }
 
+    @Test func decodeReadableBase64AcceptsValidTextAndRejectsPlainWordsOrBinary() {
+        #expect(TextTransformers.decodeReadableBase64("aGVsbG8=") == "hello")
+        #expect(TextTransformers.decodeReadableBase64("5Lit5paH") == "中文")
+        #expect(TextTransformers.decodeReadableBase64("8J-YgA") == "😀")
+        #expect(TextTransformers.decodeReadableBase64("hello") == nil)
+        #expect(TextTransformers.decodeReadableBase64("test") == nil)
+        #expect(TextTransformers.decodeReadableBase64("AAAA") == nil)
+        #expect(TextTransformers.decodeReadableBase64("aGVsbG8= world") == nil)
+    }
+
     @Test func urlEncodeUsesRFC3986() throws {
         #expect(try TextTransformers.urlEncode("a b") == "a%20b")
         #expect(try TextTransformers.urlDecode("a%20b") == "a b")

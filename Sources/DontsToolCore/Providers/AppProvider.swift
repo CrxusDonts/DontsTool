@@ -51,8 +51,8 @@ public final class AppProvider: ToolProvider {
             return []
         }
         if input.isEmpty {
-            return commonApps().enumerated().map { offset, entry in
-                makeItem(entry, score: 1000 - Double(offset))
+            return commonApps().enumerated().map { offset, pair in
+                makeItem(pair.entry, score: 1000 - Double(offset), isPinned: pair.isPinned)
             }
         }
 
@@ -73,7 +73,7 @@ public final class AppProvider: ToolProvider {
         }
         .prefix(8)
 
-        return scored.map { makeItem($0.0, score: $0.1) }
+        return scored.map { makeItem($0.0, score: $0.1, isPinned: isEntryPinned($0.0)) }
     }
 
     private func refreshSearchDocuments() {
@@ -92,20 +92,54 @@ public final class AppProvider: ToolProvider {
         indexedApps = index.apps
     }
 
-    private func commonApps() -> [AppEntry] {
-        let candidates = settings.applicationSortOrder == .recent
-            ? index.apps.filter {
-                guard let record = usage.record(for: $0.id) else { return false }
-                return record.count > 0 && record.lastUsed > .distantPast
+    private func pinIdentifier(for entry: AppEntry) -> String {
+        if let bundleID = entry.bundleID?.trimmingCharacters(in: .whitespacesAndNewlines), !bundleID.isEmpty {
+            return bundleID
+        }
+        return entry.id
+    }
+
+    private func isEntryPinned(_ entry: AppEntry) -> Bool {
+        let pinID = pinIdentifier(for: entry)
+        return settings.isAppPinned(pinID) || (pinID != entry.id && settings.isAppPinned(entry.id))
+    }
+
+    private func commonApps() -> [(entry: AppEntry, isPinned: Bool)] {
+        let limit = SettingsStore.maxPinnedApps
+        var selected: [(entry: AppEntry, isPinned: Bool)] = []
+        var usedEntryIDs = Set<String>()
+
+        for pinnedID in settings.pinnedAppBundleIDs {
+            if let match = index.apps.first(where: { entry in
+                !usedEntryIDs.contains(entry.id) && (pinIdentifier(for: entry) == pinnedID || entry.id == pinnedID)
+            }) {
+                selected.append((match, true))
+                usedEntryIDs.insert(match.id)
+                if selected.count >= limit { return selected }
             }
-            : index.apps
-        return Array(candidates.sorted { lhs, rhs in
+        }
+
+        let remaining = index.apps.filter { !usedEntryIDs.contains($0.id) }
+        let sortedRemaining = remaining.sorted { lhs, rhs in
             let left = usage.record(for: lhs.id)
             let right = usage.record(for: rhs.id)
             switch settings.applicationSortOrder {
-            case .recent:
+            case .frecency:
+                let leftBoost = usage.boost(for: lhs.id)
+                let rightBoost = usage.boost(for: rhs.id)
+                if leftBoost != rightBoost { return leftBoost > rightBoost }
                 let leftDate = left?.lastUsed ?? .distantPast
                 let rightDate = right?.lastUsed ?? .distantPast
+                if leftDate != rightDate { return leftDate > rightDate }
+                let leftCount = left?.count ?? 0
+                let rightCount = right?.count ?? 0
+                if leftCount != rightCount { return leftCount > rightCount }
+            case .recent:
+                let leftDate = (left?.count ?? 0) > 0 ? (left?.lastUsed ?? .distantPast) : .distantPast
+                let rightDate = (right?.count ?? 0) > 0 ? (right?.lastUsed ?? .distantPast) : .distantPast
+                let leftRecent = leftDate > .distantPast
+                let rightRecent = rightDate > .distantPast
+                if leftRecent != rightRecent { return leftRecent }
                 if leftDate != rightDate { return leftDate > rightDate }
             case .frequency:
                 let leftCount = left?.count ?? 0
@@ -117,18 +151,70 @@ public final class AppProvider: ToolProvider {
             case .name:
                 break
             }
+            if settings.applicationSortOrder != .name {
+                let leftCold = Self.coldStartRank(for: lhs)
+                let rightCold = Self.coldStartRank(for: rhs)
+                if leftCold != rightCold { return leftCold < rightCold }
+            }
             let order = lhs.displayName.localizedStandardCompare(rhs.displayName)
             if order != .orderedSame { return order == .orderedAscending }
             return lhs.id < rhs.id
-        }.prefix(4))
+        }
+
+        for entry in sortedRemaining.prefix(limit - selected.count) {
+            selected.append((entry, false))
+        }
+        return selected
     }
 
-    private func makeItem(_ entry: AppEntry, score: Double) -> SearchItem {
+    private static let coldStartPreferredBundleIDs: [String: Int] = Dictionary(
+        uniqueKeysWithValues: [
+            "com.apple.finder",
+            "com.apple.safari",
+            "com.mitchellh.ghostty",
+            "com.googlecode.iterm2",
+            "com.apple.terminal",
+            "com.apple.notes",
+            "com.google.chrome",
+            "com.microsoft.vscode",
+            "com.todesktop.230313mzl4w4u92",
+            "com.tencent.xinwechat",
+            "com.apple.dt.xcode",
+            "com.apple.systempreferences",
+            "com.apple.ical",
+            "com.apple.mail"
+        ].enumerated().map { ($0.element, $0.offset) }
+    )
+
+    private static let coldStartPreferredFileNames: [String: Int] = Dictionary(
+        uniqueKeysWithValues: [
+            "finder", "safari", "ghostty", "iterm", "terminal", "notes",
+            "google chrome", "visual studio code", "cursor", "wechat",
+            "xcode", "system settings", "calendar", "mail"
+        ].enumerated().map { ($0.element, $0.offset) }
+    )
+
+    private static func coldStartRank(for entry: AppEntry) -> Int {
+        if let bundleID = entry.bundleID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           let rank = coldStartPreferredBundleIDs[bundleID] {
+            return rank
+        }
+        let appName = entry.url.deletingPathExtension().lastPathComponent.lowercased()
+        if let rank = coldStartPreferredFileNames[appName] {
+            return rank
+        }
+        return Int.max
+    }
+
+    private func makeItem(_ entry: AppEntry, score: Double, isPinned: Bool = false) -> SearchItem {
         let launcher = self.launcher
+        let settings = self.settings
         let usage = self.usage
         let feedback = self.feedback
         let clipboard = self.clipboard
         let key = entry.id
+        let pinID = pinIdentifier(for: entry)
+        let currentlyPinned = isPinned || isEntryPinned(entry)
 
         return SearchItem(
             providerID: id,
@@ -148,6 +234,22 @@ public final class AppProvider: ToolProvider {
                         Log.provider.error("打开应用失败: \(entry.url.path, privacy: .public), \(error.localizedDescription, privacy: .public)")
                     }
                 },
+                ItemAction(
+                    id: "app.togglePin",
+                    title: currentlyPinned ? "取消首页固定" : "固定到首页顶部",
+                    presentation: .keepPanelOpen,
+                    symbol: currentlyPinned ? "pin.slash" : "pin"
+                ) {
+                    if currentlyPinned {
+                        _ = settings.unpinApp(pinID)
+                        if pinID != key { _ = settings.unpinApp(key) }
+                        feedback.show("已取消首页固定")
+                    } else if settings.pinApp(pinID) {
+                        feedback.show("已固定到首页顶部")
+                    } else {
+                        feedback.show("最多可固定 \(SettingsStore.maxPinnedApps) 个常用应用")
+                    }
+                },
                 ItemAction(id: "app.reveal", title: "在访达中显示", symbol: "folder") {
                     launcher.revealInFinder(entry.url)
                 },
@@ -161,7 +263,8 @@ public final class AppProvider: ToolProvider {
                     clipboard.writeString(entry.url.path)
                     feedback.show("已复制路径")
                 }
-            ]
+            ],
+            isPinned: currentlyPinned
         )
     }
 }

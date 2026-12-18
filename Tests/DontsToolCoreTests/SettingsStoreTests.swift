@@ -208,14 +208,14 @@ struct SettingsStoreTests {
         #expect(store.enabledProviderIDs == ["app", "notes"])
     }
 
-    @Test func applicationSortDefaultsToRecentUse() {
+    @Test func applicationSortDefaultsToFrecency() {
         let (defaults, name) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         let store = SettingsStore(defaults: defaults, systemLanguageCode: "en")
-        #expect(store.applicationSortOrder == .recent)
+        #expect(store.applicationSortOrder == .frecency)
     }
 
-    @Test(arguments: ["recent", "frequency", "name"])
+    @Test(arguments: ["frecency", "recent", "frequency", "name"])
     func applicationSortOrderPersists(rawOrder: String) throws {
         let (defaults, name) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
@@ -229,12 +229,68 @@ struct SettingsStoreTests {
         #expect(defaults.string(forKey: "dontstool.applicationSortOrder") == rawOrder)
     }
 
-    @Test func invalidApplicationSortOrderFallsBackToRecentUse() {
+    @Test func invalidApplicationSortOrderFallsBackToFrecency() {
         let (defaults, name) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set("unavailable", forKey: "dontstool.applicationSortOrder")
         let store = SettingsStore(defaults: defaults, systemLanguageCode: "en")
-        #expect(store.applicationSortOrder == .recent)
+        #expect(store.applicationSortOrder == .frecency)
+    }
+
+    @Test func unknownSyncedApplicationSortOrderFallsBackToFrecency() throws {
+        let json = """
+        {
+          "hotKey": { "kind": "combination", "keyCode": 49, "modifiers": 2048 },
+          "applicationSortOrder": "future_sort_mode",
+          "enabledProviderIDs": ["app"],
+          "fileSearchEnabled": true,
+          "translationTarget": "zh-Hans",
+          "translationAPIBaseURL": "",
+          "translationAPIModel": "",
+          "selectionHoldDelayRawValue": 2,
+          "selectionTranslationEnabled": false
+        }
+        """
+        let decoded = try JSONDecoder().decode(SettingsStore.SyncedAppSettings.self, from: Data(json.utf8))
+        #expect(decoded.applicationSortOrder == .frecency)
+        #expect(decoded.pinnedAppBundleIDs == nil)
+    }
+
+    @Test func pinnedAppsEnforceMaxSixDedupMoveAndSyncCompatibility() throws {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let store = SettingsStore(defaults: defaults, systemLanguageCode: "en")
+        #expect(store.pinnedAppBundleIDs.isEmpty)
+        #expect(store.canPinMoreApps)
+
+        let ids = ["com.a", "com.b", "com.c", "com.d", "com.e", "com.f"]
+        for id in ids {
+            #expect(store.pinApp(id))
+        }
+        #expect(store.pinnedAppBundleIDs == ids)
+        #expect(!store.canPinMoreApps)
+        #expect(!store.pinApp("com.g"))
+        #expect(!store.togglePinnedApp("com.g"))
+        #expect(store.pinnedAppBundleIDs == ids)
+
+        store.movePinnedApp("com.f", by: -2)
+        #expect(store.pinnedAppBundleIDs == ["com.a", "com.b", "com.c", "com.f", "com.d", "com.e"])
+
+        #expect(!store.togglePinnedApp("com.c"))
+        #expect(store.pinnedAppBundleIDs == ["com.a", "com.b", "com.f", "com.d", "com.e"])
+        #expect(store.canPinMoreApps)
+
+        let reloaded = SettingsStore(defaults: defaults, systemLanguageCode: "en")
+        #expect(reloaded.pinnedAppBundleIDs == ["com.a", "com.b", "com.f", "com.d", "com.e"])
+
+        let exported = store.exportSyncedSettings()
+        #expect(exported.pinnedAppBundleIDs == ["com.a", "com.b", "com.f", "com.d", "com.e"])
+
+        let (defaults2, name2) = makeDefaults()
+        defer { defaults2.removePersistentDomain(forName: name2) }
+        let target = SettingsStore(defaults: defaults2, systemLanguageCode: "en")
+        target.applySyncedSettings(exported)
+        #expect(target.pinnedAppBundleIDs == ["com.a", "com.b", "com.f", "com.d", "com.e"])
     }
 
     @Test func aiAPIFormatDefaultsPersistsAndMaintainsLegacyCloudSyncCompatibility() throws {

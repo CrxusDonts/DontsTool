@@ -21,7 +21,7 @@ struct CalculatorProviderTests {
 
         #expect(items.count == 1)
         #expect(items[0].title == "14")
-        #expect(items[0].group == .tool)
+        #expect(items[0].group == .instant)
         #expect(items[0].primaryAction?.id == "calc.copy")
 
         try await items[0].primaryAction?.run()

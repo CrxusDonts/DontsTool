@@ -92,8 +92,19 @@ public enum ToolOperations {
         let result = try TextTransformers.urlEncode(input)
         return form ? result.replacingOccurrences(of: "%20", with: "+") : result
     }
+    public static let uuidCountRange = 1...1000
+    public static let uuidCountPresets = [1, 5, 10, 20]
+
+    public static func validatedUUIDCount(from rawValue: String) throws -> Int {
+        let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let count = Int(trimmed), uuidCountRange.contains(count) else {
+            throw ActionError.invalidInput("数量应为 1–1000 的整数")
+        }
+        return count
+    }
+
     public static func uuids(count: Int, uppercase: Bool, hyphens: Bool) throws -> [String] {
-        guard (1...1000).contains(count) else { throw ActionError.invalidInput("数量应为 1–1000 的整数") }
+        guard uuidCountRange.contains(count) else { throw ActionError.invalidInput("数量应为 1–1000 的整数") }
         return try (0..<count).map { _ in
             try Task.checkCancellation()
             var value = UUID().uuidString

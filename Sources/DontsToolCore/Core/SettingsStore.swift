@@ -5,7 +5,10 @@ import Foundation
 public final class SettingsStore: ObservableObject {
     public static let legacyMigratedProfileID = "legacy-default"
 
+    public static let maxPinnedApps = 6
+
     public enum ApplicationSortOrder: String, CaseIterable, Identifiable, Codable, Sendable {
+        case frecency
         case recent
         case frequency
         case name
@@ -14,10 +17,17 @@ public final class SettingsStore: ObservableObject {
 
         public var displayName: String {
             switch self {
+            case .frecency: "智能常用"
             case .recent: "最近打开"
             case .frequency: "使用频率"
             case .name: "名称"
             }
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let rawValue = try container.decode(String.self)
+            self = ApplicationSortOrder(rawValue: rawValue) ?? .frecency
         }
     }
 
@@ -79,6 +89,7 @@ public final class SettingsStore: ObservableObject {
         static let hotKeyCode = "dontstool.hotkey.keyCode"
         static let hotKeyModifiers = "dontstool.hotkey.modifiers"
         static let applicationSortOrder = "dontstool.applicationSortOrder"
+        static let pinnedAppBundleIDs = "dontstool.pinnedAppBundleIDs"
         static let enabledProviders = "dontstool.enabledProviders"
         static let fileSearchEnabled = "dontstool.fileSearchEnabled"
         static let translationTarget = "dontstool.translationTarget"
@@ -108,6 +119,7 @@ public final class SettingsStore: ObservableObject {
     public struct SyncedAppSettings: Codable, Equatable, Sendable {
         public var hotKey: HotKeyConfiguration
         public var applicationSortOrder: ApplicationSortOrder
+        public var pinnedAppBundleIDs: [String]?
         public var enabledProviderIDs: [String]
         public var fileSearchEnabled: Bool
         public var translationTarget: String
@@ -126,6 +138,7 @@ public final class SettingsStore: ObservableObject {
         public init(
             hotKey: HotKeyConfiguration,
             applicationSortOrder: ApplicationSortOrder,
+            pinnedAppBundleIDs: [String]? = nil,
             enabledProviderIDs: [String],
             fileSearchEnabled: Bool,
             translationTarget: String,
@@ -143,6 +156,7 @@ public final class SettingsStore: ObservableObject {
         ) {
             self.hotKey = hotKey
             self.applicationSortOrder = applicationSortOrder
+            self.pinnedAppBundleIDs = pinnedAppBundleIDs
             self.enabledProviderIDs = enabledProviderIDs.sorted()
             self.fileSearchEnabled = fileSearchEnabled
             self.translationTarget = translationTarget
@@ -164,6 +178,7 @@ public final class SettingsStore: ObservableObject {
 
     @Published public private(set) var hotKey: HotKeyConfiguration
     @Published public private(set) var applicationSortOrder: ApplicationSortOrder
+    @Published public private(set) var pinnedAppBundleIDs: [String]
     @Published public private(set) var enabledProviderIDs: Set<String>
     @Published public private(set) var fileSearchEnabled: Bool
     @Published public private(set) var translationTarget: String
@@ -211,7 +226,10 @@ public final class SettingsStore: ObservableObject {
 
         applicationSortOrder = ApplicationSortOrder(
             rawValue: defaults.string(forKey: Key.applicationSortOrder) ?? ""
-        ) ?? .recent
+        ) ?? .frecency
+        pinnedAppBundleIDs = Self.normalizedPinnedAppIDs(
+            defaults.array(forKey: Key.pinnedAppBundleIDs) as? [String] ?? []
+        )
 
         let storedProviders = defaults.array(forKey: Key.enabledProviders) as? [String]
         var enabledProviders = storedProviders.map(Set.init) ?? Set(ProviderID.allCases.map(\.rawValue))
@@ -361,6 +379,77 @@ public final class SettingsStore: ObservableObject {
     public func setApplicationSortOrder(_ order: ApplicationSortOrder) {
         applicationSortOrder = order
         defaults.set(order.rawValue, forKey: Key.applicationSortOrder)
+    }
+
+    public func isAppPinned(_ identifier: String) -> Bool {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        return pinnedAppBundleIDs.contains(trimmed)
+    }
+
+    public var canPinMoreApps: Bool {
+        pinnedAppBundleIDs.count < Self.maxPinnedApps
+    }
+
+    public func setPinnedAppBundleIDs(_ identifiers: [String]) {
+        let normalized = Self.normalizedPinnedAppIDs(identifiers)
+        pinnedAppBundleIDs = normalized
+        defaults.set(normalized, forKey: Key.pinnedAppBundleIDs)
+    }
+
+    @discardableResult
+    public func pinApp(_ identifier: String) -> Bool {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if pinnedAppBundleIDs.contains(trimmed) { return true }
+        guard pinnedAppBundleIDs.count < Self.maxPinnedApps else { return false }
+        var updated = pinnedAppBundleIDs
+        updated.append(trimmed)
+        setPinnedAppBundleIDs(updated)
+        return true
+    }
+
+    @discardableResult
+    public func unpinApp(_ identifier: String) -> Bool {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        var updated = pinnedAppBundleIDs
+        let beforeCount = updated.count
+        updated.removeAll { $0 == trimmed }
+        guard updated.count != beforeCount else { return false }
+        setPinnedAppBundleIDs(updated)
+        return true
+    }
+
+    @discardableResult
+    public func togglePinnedApp(_ identifier: String) -> Bool {
+        if isAppPinned(identifier) {
+            _ = unpinApp(identifier)
+            return false
+        }
+        return pinApp(identifier)
+    }
+
+    public func movePinnedApp(from sourceIndex: Int, to destinationIndex: Int) {
+        guard pinnedAppBundleIDs.indices.contains(sourceIndex),
+              (0...pinnedAppBundleIDs.count).contains(destinationIndex) else { return }
+        var updated = pinnedAppBundleIDs
+        let item = updated.remove(at: sourceIndex)
+        let target = destinationIndex > sourceIndex ? destinationIndex - 1 : destinationIndex
+        let clamped = max(0, min(target, updated.count))
+        updated.insert(item, at: clamped)
+        setPinnedAppBundleIDs(updated)
+    }
+
+    public func movePinnedApp(_ identifier: String, by delta: Int) {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let index = pinnedAppBundleIDs.firstIndex(of: trimmed), delta != 0 else { return }
+        let target = max(0, min(pinnedAppBundleIDs.count - 1, index + delta))
+        guard target != index else { return }
+        var updated = pinnedAppBundleIDs
+        let item = updated.remove(at: index)
+        updated.insert(item, at: target)
+        setPinnedAppBundleIDs(updated)
     }
 
     public func isProviderEnabled(_ id: String) -> Bool {
@@ -609,6 +698,7 @@ public final class SettingsStore: ObservableObject {
         SyncedAppSettings(
             hotKey: hotKey,
             applicationSortOrder: applicationSortOrder,
+            pinnedAppBundleIDs: pinnedAppBundleIDs,
             enabledProviderIDs: Array(enabledProviderIDs).sorted(),
             fileSearchEnabled: fileSearchEnabled,
             translationTarget: translationTarget,
@@ -629,6 +719,9 @@ public final class SettingsStore: ObservableObject {
     public func applySyncedSettings(_ synced: SyncedAppSettings) {
         setHotKey(synced.hotKey)
         setApplicationSortOrder(synced.applicationSortOrder)
+        if let syncedPinned = synced.pinnedAppBundleIDs {
+            setPinnedAppBundleIDs(syncedPinned)
+        }
         var providers = Set(synced.enabledProviderIDs)
         providers.remove("knowledge")
         enabledProviderIDs = providers
@@ -783,6 +876,18 @@ public final class SettingsStore: ObservableObject {
             if seen.insert(normalized.id).inserted {
                 result.append(normalized)
             }
+        }
+        return result
+    }
+
+    private static func normalizedPinnedAppIDs(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for entry in raw {
+            let trimmed = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+            result.append(trimmed)
+            if result.count >= maxPinnedApps { break }
         }
         return result
     }

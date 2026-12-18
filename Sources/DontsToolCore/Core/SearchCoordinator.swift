@@ -154,52 +154,96 @@ public final class SearchCoordinator {
             }
         }
 
+        let isHomeState = context.mode == .global && context.query.isEmpty
         var merged = order.compactMap { bestByKey[$0] }
 
+        // Three-stage Web Fallback in global mode:
+        // - Empty query or slow phase pending: remove .web
+        // - Zero local hits: keep .web (top)
+        // - Weak hits only (no .instant and maxScore < 1200): keep 1 .web at bottom
+        // - Strong hits (.instant or maxScore >= 1200): hide .web
         if case .global = context.mode {
-            if context.query.isEmpty || !allowWeb {
+            if isHomeState || !allowWeb {
                 merged.removeAll { $0.group == .web }
-            } else if merged.contains(where: { $0.group != .web }) {
-                merged.removeAll { $0.group == .web }
+            } else {
+                let nonWeb = merged.filter { $0.group != .web }
+                let hasInstant = nonWeb.contains { $0.group == .instant }
+                let maxNonWebScore = nonWeb.map(\.score).max() ?? 0
+                if !nonWeb.isEmpty && (hasInstant || maxNonWebScore >= 1200) {
+                    merged.removeAll { $0.group == .web }
+                }
             }
         }
 
-        var recentTools: [String: UsageStore.Record] = [:]
-        if context.mode == .global, context.query.isEmpty, let usage {
+        // Apply Frecency boost to .tool items in active global search
+        // (.app and .shortcut already receive usage boost in their providers).
+        if case .global = context.mode, !context.query.isEmpty, let usage {
+            merged = merged.map { item in
+                guard item.group == .tool else { return item }
+                let boost = usage.boost(for: item.canonicalKey)
+                guard boost > 0 else { return item }
+                return SearchItem(
+                    id: item.id,
+                    providerID: item.providerID,
+                    group: item.group,
+                    title: item.title,
+                    subtitle: item.subtitle,
+                    icon: item.icon,
+                    score: item.score + boost,
+                    canonicalKey: item.canonicalKey,
+                    actions: item.actions,
+                    keyword: item.keyword,
+                    badge: item.badge,
+                    isPinned: item.isPinned
+                )
+            }
+        }
+
+        var homeToolUsage: [String: (boost: Double, record: UsageStore.Record)] = [:]
+        if isHomeState, let usage {
             for item in merged where item.group == .tool {
                 let key = item.canonicalKey
-                guard let record = usage.record(for: key),
-                      record.count > 0,
-                      record.lastUsed > .distantPast else { continue }
-                recentTools[key] = record
+                guard let record = usage.record(for: key), record.count > 0 else { continue }
+                homeToolUsage[key] = (usage.boost(for: key), record)
             }
         }
 
+        let groupRanks = groupOrderRanks(for: merged, isHomeState: isHomeState)
+
         merged.sort {
-            if $0.group != $1.group { return $0.group < $1.group }
-            let lhsRecord = recentTools[$0.canonicalKey]
-            let rhsRecord = recentTools[$1.canonicalKey]
-            switch (lhsRecord, rhsRecord) {
-            case let (lhs?, rhs?):
-                if lhs.lastUsed != rhs.lastUsed { return lhs.lastUsed > rhs.lastUsed }
-                if lhs.count != rhs.count { return lhs.count > rhs.count }
-            case (_?, nil):
-                return true
-            case (nil, _?):
-                return false
-            case (nil, nil):
-                break
+            if $0.group != $1.group {
+                let lhsRank = groupRanks[$0.group] ?? ($0.group.rawValue + 100)
+                let rhsRank = groupRanks[$1.group] ?? ($1.group.rawValue + 100)
+                if lhsRank != rhsRank { return lhsRank < rhsRank }
+                return $0.group < $1.group
+            }
+            if isHomeState && $0.group == .tool {
+                let lhsUsage = homeToolUsage[$0.canonicalKey]
+                let rhsUsage = homeToolUsage[$1.canonicalKey]
+                switch (lhsUsage, rhsUsage) {
+                case let (lhs?, rhs?):
+                    if lhs.boost != rhs.boost { return lhs.boost > rhs.boost }
+                    if lhs.record.lastUsed != rhs.record.lastUsed { return lhs.record.lastUsed > rhs.record.lastUsed }
+                    if lhs.record.count != rhs.record.count { return lhs.record.count > rhs.record.count }
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    break
+                }
             }
             if $0.score != $1.score { return $0.score > $1.score }
             return $0.title.localizedStandardCompare($1.title) == .orderedAscending
         }
 
         let caps: [ResultGroup: Int] = [
-            .app: 8,
-            .tool: context.mode == .global ? 8 : 30,
-            .file: 12,
-            .web: 1,
-            .shortcut: context.mode == .global ? 8 : 5000
+            .instant: 20,
+            .app: isHomeState ? SettingsStore.maxPinnedApps : 8,
+            .shortcut: context.mode == .global ? (isHomeState ? 30 : 10) : 5000,
+            .tool: context.mode == .global ? (isHomeState ? 30 : 12) : 30,
+            .file: 30,
+            .web: 1
         ]
         var counts: [ResultGroup: Int] = [:]
         return merged.filter { item in
@@ -208,6 +252,47 @@ public final class SearchCoordinator {
             counts[item.group] = count + 1
             return true
         }
+    }
+
+    private func groupOrderRanks(for items: [SearchItem], isHomeState: Bool) -> [ResultGroup: Int] {
+        if isHomeState {
+            return [
+                .instant: 0,
+                .app: 1,
+                .tool: 2,
+                .shortcut: 3,
+                .file: 4,
+                .web: 5
+            ]
+        }
+
+        let baseCoreOrder: [ResultGroup] = [.app, .shortcut, .tool]
+        var maxScoreByCoreGroup: [ResultGroup: Double] = [:]
+        for item in items where baseCoreOrder.contains(item.group) {
+            maxScoreByCoreGroup[item.group] = max(maxScoreByCoreGroup[item.group] ?? -Double.infinity, item.score)
+        }
+
+        let exactCoreGroups = baseCoreOrder.filter { (maxScoreByCoreGroup[$0] ?? -Double.infinity) >= 2500 }
+        let nonExactCoreGroups = baseCoreOrder.filter {
+            guard let maxScore = maxScoreByCoreGroup[$0] else { return false }
+            return maxScore < 2500
+        }
+
+        let orderedCore: [ResultGroup]
+        if !exactCoreGroups.isEmpty,
+           nonExactCoreGroups.allSatisfy({ (maxScoreByCoreGroup[$0] ?? 0) < 2000 }) {
+            orderedCore = exactCoreGroups + baseCoreOrder.filter { !exactCoreGroups.contains($0) }
+        } else {
+            orderedCore = baseCoreOrder
+        }
+
+        var ranks: [ResultGroup: Int] = [.instant: 0]
+        for (offset, group) in orderedCore.enumerated() {
+            ranks[group] = offset + 1
+        }
+        ranks[.file] = orderedCore.count + 1
+        ranks[.web] = orderedCore.count + 2
+        return ranks
     }
 
     private func isCurrent(_ expected: Int) -> Bool {

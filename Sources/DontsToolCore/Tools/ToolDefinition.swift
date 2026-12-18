@@ -52,13 +52,30 @@ public enum ToolKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
     public static func forKeyword(_ keyword: String) -> ToolKind? { allCases.first { $0.keywords.contains(keyword) } }
-    @MainActor public func entry(providerID: String, keyword: String? = nil, input: String? = nil, opener: any ToolOpening) -> SearchItem {
+    @MainActor public func entry(providerID: String, keyword: String? = nil, input: String? = nil, score: Double? = nil, opener: any ToolOpening) -> SearchItem {
         let mode = ["b64d", "urld"].contains(keyword ?? "") ? "decode" : ["md5", "sha1", "sha256"].contains(keyword ?? "") ? keyword! : defaultMode
+        let resolvedScore = score ?? (1000 - Double(Self.allCases.firstIndex(of: self) ?? 0))
         return SearchItem(providerID: providerID, group: .tool, title: title, subtitle: summary,
-            icon: icon, score: 1000 - Double(Self.allCases.firstIndex(of: self) ?? 0), canonicalKey: launcherKey,
+            icon: icon, score: resolvedScore, canonicalKey: launcherKey,
             actions: [ItemAction(id: "tool.open.\(rawValue)", title: "新建窗口", presentation: .openWindow) {
                 opener.openTool(ToolOpenRequest(kind: self, mode: mode, input: input))
             }], keyword: keywords.first)
+    }
+    public func matchScore(for query: String) -> Double? {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else {
+            return 1000 - Double(Self.allCases.firstIndex(of: self) ?? 0)
+        }
+        if keywords.contains(q) || rawValue == q || title.lowercased() == q {
+            return 2600
+        }
+        if keywords.contains(where: { $0.hasPrefix(q) }) || rawValue.hasPrefix(q) || title.lowercased().hasPrefix(q) {
+            return 1500
+        }
+        if matches(q) {
+            return 1000 - Double(Self.allCases.firstIndex(of: self) ?? 0)
+        }
+        return nil
     }
     public func matches(_ query: String) -> Bool {
         let query = query.lowercased()

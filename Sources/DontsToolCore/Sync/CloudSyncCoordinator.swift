@@ -451,6 +451,7 @@ public final class CloudSyncCoordinator: ObservableObject {
         let syncableSettingsChanges: [AnyPublisher<Void, Never>] = [
             settings.$hotKey.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             settings.$applicationSortOrder.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            settings.$pinnedAppBundleIDs.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             settings.$enabledProviderIDs.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             settings.$fileSearchEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             settings.$translationTarget.dropFirst().map { _ in () }.eraseToAnyPublisher(),

@@ -51,6 +51,49 @@ public enum TextTransformers {
         return string
     }
 
+    /// 识别合法且解码后为可读 UTF-8 文本的 Base64（兼容标准与 URL-Safe，避免误判普通英文词）。
+    public static func decodeReadableBase64(_ input: String) -> String? {
+        guard input.utf8.count <= ToolOperations.textByteLimit else { return nil }
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.contains(where: { $0 == " " || $0 == "\t" }) else {
+            return nil
+        }
+        let compact = trimmed.filter { $0 != "\r" && $0 != "\n" }
+        guard compact.count >= 6 || (compact.count >= 4 && compact.contains("=")) else {
+            return nil
+        }
+        let hasStandardExtras = compact.contains("+") || compact.contains("/")
+        let hasURLSafeExtras = compact.contains("-") || compact.contains("_")
+        guard !(hasStandardExtras && hasURLSafeExtras) else { return nil }
+
+        guard let decoded = try? ToolOperations.base64(compact, decode: true, urlSafe: hasURLSafeExtras),
+              decoded != compact,
+              !decoded.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              isReadableText(decoded) else {
+            return nil
+        }
+        return decoded
+    }
+
+    private static func isReadableText(_ text: String) -> Bool {
+        for scalar in text.unicodeScalars {
+            if scalar == "\n" || scalar == "\r" || scalar == "\t" {
+                continue
+            }
+            if scalar == "\u{FFFD}" {
+                return false
+            }
+            switch scalar.properties.generalCategory {
+            case .control, .privateUse, .unassigned, .surrogate, .format:
+                return false
+            default:
+                break
+            }
+        }
+        return true
+    }
+
     public static func urlEncode(_ input: String) throws -> String {
         var allowed = CharacterSet()
         allowed.insert(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")

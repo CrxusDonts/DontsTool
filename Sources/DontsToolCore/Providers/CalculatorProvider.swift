@@ -62,7 +62,7 @@ public final class CalculatorProvider: ToolProvider {
         let feedback = self.feedback
         return SearchItem(
             providerID: id,
-            group: .tool,
+            group: .instant,
             title: calculation.text,
             subtitle: "\(expression) · 回车复制结果",
             icon: .symbol(name: "plus.forwardslash.minus", tint: .amber),

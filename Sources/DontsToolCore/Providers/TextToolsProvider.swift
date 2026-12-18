@@ -54,9 +54,14 @@ public final class TextToolsProvider: ToolProvider {
                 results.append(timestampDirectItem(rawInput: trimmed, detected: detected, keyword: nil))
             }
             results.append(contentsOf: ToolDocumentDiscovery.items(query: context.query, translation: false, opener: toolOpener))
-            results.append(contentsOf: ToolKind.allCases
-                .filter { $0 != .translation && (context.query.isEmpty || $0.matches(context.query)) }
-                .map { $0.entry(providerID: id, opener: toolOpener) })
+            results.append(contentsOf: ToolKind.allCases.compactMap { kind -> SearchItem? in
+                guard kind != .translation else { return nil }
+                if context.query.isEmpty {
+                    return kind.entry(providerID: id, opener: toolOpener)
+                }
+                guard let score = kind.matchScore(for: context.query) else { return nil }
+                return kind.entry(providerID: id, score: score, opener: toolOpener)
+            })
             return results
         default:
             return []
@@ -123,7 +128,7 @@ public final class TextToolsProvider: ToolProvider {
 
         return SearchItem(
             providerID: id,
-            group: .tool,
+            group: .instant,
             title: primaryValue,
             subtitle: subtitle,
             icon: .symbol(name: "clock.arrow.circlepath", tint: .indigo),

@@ -157,6 +157,65 @@ struct ContentActionProviderTests {
         #expect(aiRequests.allSatisfy { $0.autoSend == false && $0.consumerID == nil })
         #expect(aiRequests.map(\.prompt) == ["一段待分析日志", "{\"err\":500}", "https://example.com/docs"])
     }
+
+    @Test func JSONAttachmentOffersSecondaryFormatAndCopyWithoutOpeningWindow() async throws {
+        let settings = SettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let tools = MockToolOpener()
+        let clipboard = MockClipboard()
+        let feedback = MockFeedback()
+        let provider = ContentActionProvider(
+            settings: settings,
+            toolOpener: tools,
+            urlOpener: MockURLOpener(),
+            feedback: feedback,
+            clipboard: clipboard
+        )
+
+        let items = provider.items(for: "{\"b\":2,\"a\":1}")
+        let jsonItem = try #require(items.first(where: { $0.keyword == "json" }))
+        let secondary = try #require(jsonItem.secondaryAction)
+        #expect(secondary.id == "content:json.formatCopy")
+        #expect(secondary.presentation == .dismissThenRun)
+
+        try await secondary.run()
+        #expect(tools.requests.isEmpty)
+        #expect(clipboard.written.last == "{\n  \"b\": 2,\n  \"a\": 1\n}")
+        #expect(feedback.messages.last == "已格式化并复制 JSON")
+    }
+
+    @Test func readableBase64ShowsDescriptorHintAndCopyAction() async throws {
+        let settings = SettingsStore(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let tools = MockToolOpener()
+        let clipboard = MockClipboard()
+        let feedback = MockFeedback()
+        let provider = ContentActionProvider(
+            settings: settings,
+            toolOpener: tools,
+            urlOpener: MockURLOpener(),
+            feedback: feedback,
+            clipboard: clipboard
+        )
+
+        let encoded = "5Lit5paH" // "中文"
+        let descriptor = try #require(ContentDescriptor(text: encoded))
+        #expect(descriptor.kind == .text)
+        #expect(descriptor.base64DecodedPreview == "中文")
+        #expect(descriptor.inlineHint == "中文")
+
+        let items = provider.items(for: encoded)
+        let decodeCopy = try #require(items.first)
+        #expect(decodeCopy.id == "content:base64.decode.copy")
+        #expect(decodeCopy.subtitle?.contains("中文") == true)
+        #expect(decodeCopy.primaryAction?.presentation == .dismissThenRun)
+        #expect(decodeCopy.secondaryAction?.presentation == .openWindow)
+
+        try await decodeCopy.primaryAction?.run()
+        #expect(clipboard.written.last == "中文")
+        #expect(feedback.messages.last == "已复制 Base64 解码结果")
+
+        try await decodeCopy.secondaryAction?.run()
+        #expect(tools.requests.last == ToolOpenRequest(kind: .base64, mode: "decode", input: encoded))
+    }
 }
 
 @MainActor

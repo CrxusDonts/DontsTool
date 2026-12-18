@@ -34,7 +34,7 @@ struct OperationSnapshot: Sendable {
         case .url: return OperationOutput(text: try ToolOperations.url(input, decode: mode == "decode", form: form))
         case .hash: return OperationOutput(text: TextTransformers.hash(input, algorithm: HashAlgorithm(rawValue: mode) ?? .sha256))
         case .uuid:
-            guard let count = Int(count) else { throw ActionError.invalidInput("数量应为 1–1000 的整数") }
+            let count = try ToolOperations.validatedUUIDCount(from: count)
             return OperationOutput(text: try ToolOperations.uuids(count: count, uppercase: uppercase, hyphens: hyphens).joined(separator: "\n"))
         case .timestamp:
             let result = try ToolOperations.timestamps(input, unit: unit, timeZone: timeZone)

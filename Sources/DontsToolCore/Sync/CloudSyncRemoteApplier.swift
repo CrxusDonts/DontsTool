@@ -326,7 +326,8 @@ struct CloudSyncRemoteApplier {
                 || !settings.preferredTerminalBundleID.isEmpty
                 || settings.hotKey != .optionSpace
                 || settings.selectionTranslationEnabled
-                || settings.applicationSortOrder != .recent
+                || settings.applicationSortOrder != .frecency
+                || !settings.pinnedAppBundleIDs.isEmpty
         default:
             return false
         }

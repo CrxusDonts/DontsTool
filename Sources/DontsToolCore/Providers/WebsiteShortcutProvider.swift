@@ -13,9 +13,20 @@ public final class WebsiteShortcutProvider: ToolProvider {
     private let opener: any URLOpening
     private let feedback: any FeedbackProviding
     private let prefill: any QueryPrefilling
+    private let usage: UsageStore?
 
-    public init(store: WebsiteShortcutStore, opener: any URLOpening, feedback: any FeedbackProviding, prefill: any QueryPrefilling) {
-        self.store = store; self.opener = opener; self.feedback = feedback; self.prefill = prefill
+    public init(
+        store: WebsiteShortcutStore,
+        opener: any URLOpening,
+        feedback: any FeedbackProviding,
+        prefill: any QueryPrefilling,
+        usage: UsageStore? = nil
+    ) {
+        self.store = store
+        self.opener = opener
+        self.feedback = feedback
+        self.prefill = prefill
+        self.usage = usage
     }
 
     public func search(_ context: SearchContext) async -> [SearchItem] {
@@ -33,11 +44,16 @@ public final class WebsiteShortcutProvider: ToolProvider {
             for group in store.configuration.groups {
                 if query.isEmpty || FuzzyMatcher.score(query: query, candidate: group.name) != nil || FuzzyMatcher.score(query: query, candidate: group.keyword) != nil {
                     let prefill = self.prefill
+                    let usage = self.usage
+                    let groupKey = "website-group:\(group.keyword)"
                     let addressCount = group.items.reduce(0) { $0 + max(1, $1.environments.count) * (1 + $1.pages.count) }
+                    let baseScore: Double = (!query.isEmpty && (WebsiteShortcutConfiguration.lookupKey(query) == WebsiteShortcutConfiguration.lookupKey(group.keyword) || WebsiteShortcutConfiguration.lookupKey(query) == WebsiteShortcutConfiguration.lookupKey(group.name))) ? 2600 : 1000
+                    let score = baseScore + (usage?.boost(for: groupKey) ?? 0)
                     items.append(SearchItem(providerID: id, group: .shortcut, title: group.name,
                         subtitle: "\(group.items.count) 个系统 · \(addressCount) 个网址 · 输入 \(group.keyword) 项目简称", icon: .symbol(name: "link", tint: .teal),
-                        score: 1000, canonicalKey: "website-group:\(group.keyword)", actions: [ItemAction(id: "website.prefill", title: "进入分组", presentation: .keepPanelOpen) { [weak self] in
+                        score: score, canonicalKey: groupKey, actions: [ItemAction(id: "website.prefill", title: "进入分组", presentation: .keepPanelOpen) { [weak self] in
                             guard self?.isEnabled == true, !Task.isCancelled else { return }
+                            usage?.recordUse(of: groupKey)
                             prefill.prefill(group.keyword + " ")
                         }], keyword: group.keyword))
                 }
@@ -258,14 +274,20 @@ public final class WebsiteShortcutProvider: ToolProvider {
             subtitle = item.pages.isEmpty ? "\(group.keyword) \(item.key) · \(urlString)" : urlString
             badge = nil
         }
-        let opener = self.opener; let feedback = self.feedback
+        let opener = self.opener; let feedback = self.feedback; let usage = self.usage
         let url = URL(string: urlString)
+        let groupKey = "website-group:\(group.keyword)"
+        let boostedScore = score + (usage?.boost(for: canonicalKey) ?? 0)
         let title = page.map { "\(item.name) · \($0.name)" } ?? (item.pages.isEmpty ? item.name : "\(item.name) · 首页")
         return SearchItem(providerID: id, group: .shortcut, title: title,
-            subtitle: subtitle, icon: .symbol(name: "link", tint: .teal), score: score,
+            subtitle: subtitle, icon: .symbol(name: "link", tint: .teal), score: boostedScore,
             canonicalKey: canonicalKey, actions: [ItemAction(id: "website.open", title: "打开网址") { [weak self] in
                 guard self?.isEnabled == true, !Task.isCancelled, let url else { return }
-                do { try opener.open(url) } catch { feedback.show(error.localizedDescription) }
+                do {
+                    try opener.open(url)
+                    usage?.recordUse(of: canonicalKey)
+                    usage?.recordUse(of: groupKey)
+                } catch { feedback.show(error.localizedDescription) }
             }], badge: badge)
     }
 

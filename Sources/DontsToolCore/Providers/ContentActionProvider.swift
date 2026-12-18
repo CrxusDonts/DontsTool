@@ -47,7 +47,7 @@ public final class ContentActionProvider {
         var candidates: [(SearchItem, [String])] = []
         switch descriptor.kind {
         case .json:
-            appendTool(.json, mode: "format", title: "打开 JSON 工具", keyword: "json", input: text, into: &candidates)
+            appendJSONActions(for: text, into: &candidates)
         case .url:
             if settings.isProviderEnabled(ProviderID.web.rawValue), let url = ContentDescriptor.webURL(in: text) {
                 let key = "content:url.open"
@@ -103,6 +103,7 @@ public final class ContentActionProvider {
         case .image:
             break
         case .text:
+            appendReadableBase64Action(for: text, into: &candidates)
             appendTool(.base64, mode: "encode", title: "打开 Base64 编码", keyword: "b64", input: text, into: &candidates)
             appendTool(.base64, mode: "decode", title: "打开 Base64 解码", keyword: "b64d", input: text, into: &candidates)
             appendTool(.translation, mode: "translation", title: "打开翻译", keyword: "tr", input: text, into: &candidates)
@@ -513,6 +514,91 @@ public final class ContentActionProvider {
             keyword: "ai"
         )
         candidates.append((item, ["ai", "ask", "chat", "问", "提问", "大模型"]))
+    }
+
+    private func appendJSONActions(for text: String, into candidates: inout [(SearchItem, [String])]) {
+        guard settings.isProviderEnabled(ProviderID.text.rawValue) else { return }
+        let key = "content:json"
+        var actions: [ItemAction] = [
+            ItemAction(id: key, title: "打开 JSON 工具", presentation: .openWindow, symbol: "curlybraces") { [settings, toolOpener, feedback] in
+                guard settings.isProviderEnabled(ProviderID.text.rawValue) else {
+                    feedback.show("文本工具已停用，请先在设置中启用")
+                    return
+                }
+                toolOpener.openTool(ToolOpenRequest(kind: .json, mode: "format", input: text))
+            }
+        ]
+        if let clipboard {
+            actions.append(
+                ItemAction(id: "content:json.formatCopy", title: "格式化并复制", presentation: .dismissThenRun, symbol: "doc.on.doc") { [settings, clipboard, feedback] in
+                    guard settings.isProviderEnabled(ProviderID.text.rawValue) else {
+                        feedback.show("文本工具已停用，请先在设置中启用")
+                        return
+                    }
+                    let formatted = try TextTransformers.formatJSON(text, pretty: true)
+                    clipboard.writeString(formatted)
+                    feedback.show("已格式化并复制 JSON")
+                }
+            )
+        }
+        let subtitle = clipboard != nil ? "在 JSON 工作台打开 · ⌘↵ 格式化并复制" : "带入原文，在独立窗口中编辑和处理"
+        let item = SearchItem(
+            id: key,
+            providerID: "content",
+            group: .tool,
+            title: "打开 JSON 工具",
+            subtitle: subtitle,
+            icon: ToolKind.json.icon,
+            score: 1000,
+            canonicalKey: key,
+            actions: actions,
+            keyword: "json"
+        )
+        candidates.append((item, ["json", "format", "pretty", "格式化", "复制"]))
+    }
+
+    private func appendReadableBase64Action(for text: String, into candidates: inout [(SearchItem, [String])]) {
+        guard settings.isProviderEnabled(ProviderID.text.rawValue),
+              let clipboard,
+              let decoded = TextTransformers.decodeReadableBase64(text) else {
+            return
+        }
+        let compactDecoded = decoded
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        let preview = compactDecoded.count > 64 ? String(compactDecoded.prefix(64)) + "…" : compactDecoded
+        let key = "content:base64.decode.copy"
+        let item = SearchItem(
+            id: key,
+            providerID: "content",
+            group: .tool,
+            title: "复制 Base64 解码结果",
+            subtitle: "解码预览：\(preview) · ⌘↵ 打开解码工作台",
+            icon: .glyph(text: "64", tint: .sage),
+            score: 1010,
+            canonicalKey: key,
+            actions: [
+                ItemAction(id: key, title: "复制解码结果", presentation: .dismissThenRun, symbol: "doc.on.doc") { [settings, clipboard, feedback] in
+                    guard settings.isProviderEnabled(ProviderID.text.rawValue) else {
+                        feedback.show("文本工具已停用，请先在设置中启用")
+                        return
+                    }
+                    clipboard.writeString(decoded)
+                    feedback.show("已复制 Base64 解码结果")
+                },
+                ItemAction(id: "content:base64.decode.open", title: "在 Base64 工具中打开", presentation: .openWindow, symbol: "macwindow") { [settings, toolOpener, feedback] in
+                    guard settings.isProviderEnabled(ProviderID.text.rawValue) else {
+                        feedback.show("文本工具已停用，请先在设置中启用")
+                        return
+                    }
+                    toolOpener.openTool(ToolOpenRequest(kind: .base64, mode: "decode", input: text))
+                }
+            ],
+            keyword: "b64d"
+        )
+        candidates.append((item, ["b64", "b64d", "base64", "decode", "解码", "复制", preview]))
     }
 
     private func appendTool(
