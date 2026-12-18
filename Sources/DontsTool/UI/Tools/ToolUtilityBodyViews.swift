@@ -28,11 +28,12 @@ extension ToolWorkspaceView {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
                     Text("输出结果")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(Theme.pillLabelFont)
                         .foregroundStyle(ToolTheme.ink)
                     if codecLiveError == nil && !session.input.isEmpty {
                         Text("\(codecLiveOutput.utf8.count) B")
-                            .font(.system(size: 10.5, design: .monospaced))
+                            .font(Theme.monoCaptionFont)
+                            .monospacedDigit()
                             .foregroundStyle(Theme.tertiary)
                     }
                     Spacer(minLength: 4)
@@ -43,38 +44,38 @@ extension ToolWorkspaceView {
                     ) {
                         draftEditor.replaceInput(codecLiveOutput, actionName: "送回左侧")
                     }
-                    ToolQuietButton(
-                        title: "复制结果",
-                        systemImage: "doc.on.doc",
-                        active: codecLiveError == nil && !codecLiveOutput.isEmpty,
-                        disabled: codecLiveError != nil || codecLiveOutput.isEmpty
-                    ) {
+                    .help("仅将输出内容替换到左侧输入（不反转编解码方向）")
+                    Button {
                         copy(codecLiveOutput)
+                    } label: {
+                        Label("复制结果", systemImage: "doc.on.doc")
                     }
+                    .buttonStyle(FogInkButtonStyle(compact: true, isEnabled: codecLiveError == nil && !codecLiveOutput.isEmpty))
+                    .disabled(codecLiveError != nil || codecLiveOutput.isEmpty)
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(ToolTheme.toolbar)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(ToolTheme.cardFrost)
 
                 ToolTheme.border.frame(height: 0.5)
 
                 if let error = codecLiveError {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Theme.warning)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            FogStatusDot(tone: .error, size: 7)
                             Text(error)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(ToolTheme.ink)
+                                .font(Theme.rowTitleFont)
+                                .foregroundStyle(Theme.statusError)
                                 .textSelection(.enabled)
                         }
                         Text(session.mode == "decode" ? "请确认左侧内容是否为合法编码文本，或切换上方编码选项。" : "输入超出长度限制，请缩减内容后重试。")
-                            .font(.system(size: 11.5))
+                            .font(Theme.rowSubtitleFont)
                             .foregroundStyle(ToolTheme.secondary)
                         Spacer()
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Theme.OrganicSwatch.blush.softFill.opacity(0.45))
                 } else {
                     ToolTextEditor(
                         text: .constant(codecLiveOutput),
@@ -87,17 +88,15 @@ extension ToolWorkspaceView {
                 }
             }
             .frame(minWidth: 240, minHeight: 120)
-            .background(ToolTheme.editor)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
             .padding(4)
         }
     }
 
-    // MARK: - Hash 多算法实时摘要工作台（Stitch codec-hash.png 下半部）
+    // MARK: - Hash 多算法实时摘要工作台
 
     var hashStudioBody: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Metrics.toolCardSpacing) {
             ToolEditorPane(
                 title: "输入文本",
                 text: $session.input,
@@ -119,26 +118,30 @@ extension ToolWorkspaceView {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Image(systemName: "number.square")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(ToolTheme.accent)
+                    Text("// hash")
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(Theme.tertiary)
                     Text("摘要哈希")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(Theme.pillLabelFont)
                         .foregroundStyle(ToolTheme.ink)
-                    Text("按 UTF-8 原文同步计算")
-                        .font(.system(size: 11))
-                        .foregroundStyle(ToolTheme.secondary)
+                    Text("utf-8 同步计算")
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(Theme.tertiary)
                     Spacer(minLength: 8)
-                    ToolQuietButton(title: "复制全部", systemImage: "doc.on.doc", disabled: hashDigests.isEmpty) {
+                    Button {
                         let summary = HashAlgorithm.allCases.compactMap { algo in
                             hashDigests[algo].map { "\(algo.formattedLabel): \($0)" }
                         }.joined(separator: "\n")
                         copy(summary)
+                    } label: {
+                        Label("复制全部", systemImage: "doc.on.doc")
                     }
+                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
+                    .disabled(hashDigests.isEmpty)
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 36)
-                .background(ToolTheme.toolbar)
+                .background(ToolTheme.cardFrost)
 
                 ToolTheme.border.frame(height: 0.5)
 
@@ -155,9 +158,7 @@ extension ToolWorkspaceView {
                     )
                 }
             }
-            .background(ToolTheme.editor)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
             .padding(.horizontal, 4)
             .padding(.bottom, 4)
         }
@@ -187,16 +188,21 @@ extension ToolWorkspaceView {
             VStack(spacing: 0) {
                 if !session.translationConfigured {
                     HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.circle")
-                            .foregroundStyle(Theme.warning)
-                        Text("尚未配置大模型翻译").font(.system(size: 12)).foregroundStyle(ToolTheme.secondary)
-                        Button("打开模型服务设置", action: onOpenSettings).controlSize(.small)
+                        FogStatusDot(tone: .warning, size: 6.5)
+                        Text("尚未配置大模型翻译")
+                            .font(Theme.rowSubtitleFont)
+                            .foregroundStyle(ToolTheme.ink)
                         Spacer()
+                        Button("打开模型服务设置", action: onOpenSettings)
+                            .buttonStyle(FogSecondaryButtonStyle(compact: true))
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(Theme.warning.opacity(0.08))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.OrganicSwatch.oat.softFill, in: RoundedRectangle(cornerRadius: Metrics.organicInsetRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Metrics.organicInsetRadius, style: .continuous)
+                            .strokeBorder(Theme.cardBorder, lineWidth: 0.75)
+                    )
                     .padding(.horizontal, 4)
                     .padding(.top, 4)
                 }
@@ -210,55 +216,100 @@ extension ToolWorkspaceView {
                     editRevision: draftEditor.revision,
                     undoManager: draftEditor.undoManager
                 ) {
-                    ToolQuietButton(
-                        title: "复制译文",
-                        systemImage: "doc.on.doc",
-                        active: session.canCopy && !session.output.isEmpty,
-                        disabled: !session.canCopy || session.output.isEmpty
-                    ) {
+                    Button {
                         copy(session.output)
+                    } label: {
+                        Label("复制译文", systemImage: "doc.on.doc")
                     }
+                    .buttonStyle(FogInkButtonStyle(compact: true, isEnabled: session.canCopy && !session.output.isEmpty))
+                    .disabled(!session.canCopy || session.output.isEmpty)
                 }
             }
             .frame(minWidth: 280)
         }
     }
 
-    // MARK: - UUID 列表工作台
+    // MARK: - UUID 列表工作台（统一内容顶条：1/5/10/20 预设 + 自定义数量 + 开关 + Ink 主动作）
 
     var uuidBody: some View {
         let rows = session.output.split(separator: "\n").map(String.init)
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("UUID v4 · 共 \(rows.count) 条")
-                    .font(.system(size: 12, weight: .semibold))
+                Text("UUID v4")
+                    .font(Theme.pillLabelFont)
                     .foregroundStyle(ToolTheme.ink)
+
+                FogPillBadge("\(rows.count) 条", style: .fog, compact: true)
+
                 if session.hasStaleResult {
-                    Text("参数已更新，按 ⌘↩ 重新生成")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.warning)
+                    FogPillBadge("按 ⌘↩ 更新", style: .statusWarning, compact: true, showsStatusDot: true)
                 }
-                Spacer()
+
+                Spacer(minLength: 8)
+
                 HStack(spacing: 4) {
-                    ForEach(["1", "5", "10", "20"], id: \.self) { count in
-                        let active = session.uuidCount == count
-                        Button(count) {
-                            session.uuidCount = count
+                    ForEach(ToolSession.uuidCountPresets, id: \.self) { preset in
+                        let active = session.parsedUUIDCount == preset
+                        Button("\(preset)") {
+                            session.selectUUIDPreset(preset)
                             draftEditor.run()
                         }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: active ? .semibold : .medium, design: .monospaced))
-                        .foregroundStyle(active ? ToolTheme.accent : ToolTheme.secondary)
-                        .frame(minWidth: 24, minHeight: 22)
+                        .buttonStyle(FogPressStyle())
+                        .font(Theme.monoCaptionFont)
+                        .monospacedDigit()
+                        .foregroundStyle(active ? Theme.onInk : ToolTheme.secondary)
+                        .frame(minWidth: 26, minHeight: 24)
                         .padding(.horizontal, 4)
-                        .background(active ? Theme.accentFill : Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
-                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(active ? Theme.accentBorder : ToolTheme.border, lineWidth: 0.5))
+                        .background(active ? Theme.ink : Theme.pillIdleFill, in: Capsule())
+                        .overlay(Capsule().strokeBorder(active ? .clear : Theme.cardBorder, lineWidth: 0.75))
+                    }
+
+                    TextField("1–1000", text: $session.uuidCount)
+                        .textFieldStyle(.plain)
+                        .font(Theme.monoCaptionFont)
+                        .monospacedDigit()
+                        .multilineTextAlignment(.center)
+                        .frame(width: 46, height: 24)
+                        .background(Theme.fogDeep, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                        .onSubmit {
+                            if let parsed = Int(session.uuidCount.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                                session.setUUIDCount(parsed)
+                            }
+                            draftEditor.run()
+                        }
+                        .help("输入自定义数量（1–1000）后回车生成")
+                        .accessibilityLabel("自定义 UUID 数量")
+                }
+
+                ToolToolbarDivider()
+
+                uuidOptionToggle("大写", isOn: Binding(
+                    get: { session.uppercase },
+                    set: { session.uppercase = $0; draftEditor.run() }
+                ))
+                uuidOptionToggle("连字符", isOn: Binding(
+                    get: { session.hyphens },
+                    set: { session.hyphens = $0; draftEditor.run() }
+                ))
+
+                Button {
+                    if let parsed = Int(session.uuidCount.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                        session.setUUIDCount(parsed)
+                    }
+                    draftEditor.run()
+                } label: {
+                    HStack(spacing: 5) {
+                        Text("重新生成")
+                        FogKeyCap("⌘↩", inverted: true)
                     }
                 }
+                .buttonStyle(FogInkButtonStyle(compact: true))
+                .keyboardShortcut(.return, modifiers: .command)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(ToolTheme.toolbar)
+            .padding(.horizontal, 12)
+            .frame(height: 40)
+            .background(ToolTheme.cardFrost)
 
             ToolTheme.border.frame(height: 0.5)
 
@@ -273,10 +324,29 @@ extension ToolWorkspaceView {
                 }
             }
         }
-        .background(ToolTheme.editor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
         .padding(4)
+    }
+
+    private func uuidOptionToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        let active = isOn.wrappedValue
+        return Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(active ? Theme.statusReady : Theme.tertiary.opacity(0.6))
+                    .frame(width: 5.5, height: 5.5)
+                Text(title)
+                    .font(Theme.capsuleFont)
+            }
+            .foregroundStyle(active ? ToolTheme.ink : ToolTheme.secondary)
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(active ? Theme.fogDeep : Theme.pillIdleFill, in: Capsule())
+            .overlay(Capsule().strokeBorder(active ? Theme.controlBorder : Theme.cardBorder, lineWidth: 0.75))
+        }
+        .buttonStyle(FogPressStyle())
     }
 }
 
@@ -291,14 +361,14 @@ private struct HashDigestRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(label)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(ToolTheme.secondary)
-                .frame(width: 62, height: 22)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(ToolTheme.ink)
+                .frame(width: 66, height: 24)
+                .background(Theme.fogDeep, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
 
             Text(isEmpty ? "输入文本后实时计算摘要…" : value)
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(Theme.monoFigureFont(size: 12.5))
                 .foregroundStyle(isEmpty ? Theme.tertiary : ToolTheme.ink)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -318,20 +388,33 @@ private struct HashDigestRow: View {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 11, weight: .medium))
                     Text(copied ? "已复制" : "复制")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(Theme.monoCaptionFont)
                 }
-                .foregroundStyle(copied ? Theme.success : (hovered ? ToolTheme.ink : ToolTheme.secondary))
-                .padding(.horizontal, 8)
+                .foregroundStyle(copied ? Theme.statusReady : (hovered ? ToolTheme.ink : ToolTheme.secondary))
+                .padding(.horizontal, 9)
                 .frame(height: 24)
-                .background(hovered || copied ? Theme.controlFill : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+                .background(
+                    copied ? Theme.statusReady.opacity(0.12) : (hovered ? Theme.controlFill : Color.clear),
+                    in: Capsule()
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FogPressStyle())
             .disabled(value.isEmpty)
             .accessibilityLabel("复制 \(label)")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(hovered ? Theme.rowHover : Color.clear)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard !value.isEmpty else { return }
+            onCopy()
+            copied = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.2))
+                copied = false
+            }
+        }
         .onHover { hovered = $0 }
     }
 }
@@ -347,12 +430,13 @@ private struct UUIDResultRow: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(String(format: "%02d", index))
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(Theme.monoCaptionFont)
+                .monospacedDigit()
                 .foregroundStyle(Theme.tertiary)
                 .frame(width: 28, alignment: .leading)
 
             Text(value)
-                .font(.system(size: 13.5, design: .monospaced))
+                .font(Theme.monoFigureFont(size: 13.5))
                 .foregroundStyle(ToolTheme.ink)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -369,14 +453,17 @@ private struct UUIDResultRow: View {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 11))
                     Text(copied ? "已复制" : "复制")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(Theme.monoCaptionFont)
                 }
-                .foregroundStyle(copied ? Theme.success : (hovered ? ToolTheme.ink : ToolTheme.secondary))
-                .padding(.horizontal, 8)
+                .foregroundStyle(copied ? Theme.statusReady : (hovered ? ToolTheme.ink : ToolTheme.secondary))
+                .padding(.horizontal, 9)
                 .frame(height: 24)
-                .background(hovered || copied ? Theme.controlFill : Color.clear, in: RoundedRectangle(cornerRadius: 5))
+                .background(
+                    copied ? Theme.statusReady.opacity(0.12) : (hovered ? Theme.controlFill : Color.clear),
+                    in: Capsule()
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FogPressStyle())
             .disabled(!canCopy)
         }
         .padding(.horizontal, 14)

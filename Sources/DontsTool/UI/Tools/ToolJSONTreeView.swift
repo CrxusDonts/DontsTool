@@ -38,9 +38,7 @@ struct ToolJSONTreeView: View {
             ToolTheme.border.frame(height: 0.5)
             footerBar
         }
-        .background(ToolTheme.editor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
         .onAppear {
             rebuildIndex()
             resetDefaultExpansion()
@@ -73,18 +71,17 @@ struct ToolJSONTreeView: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "list.bullet.indent")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(ToolTheme.secondary)
             Text("结构树")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(Theme.pillLabelFont)
                 .foregroundStyle(ToolTheme.ink)
             if analysis.totalNodes > 0 {
-                Text(analysis.isTruncated ? "\(analysis.totalNodes)+ 节点" : "\(analysis.totalNodes) 节点")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(ToolTheme.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Theme.controlFill, in: Capsule())
+                FogPillBadge(
+                    analysis.isTruncated ? "\(analysis.totalNodes)+ 节点" : "\(analysis.totalNodes) 节点",
+                    style: .fog,
+                    compact: true
+                )
             }
             Spacer(minLength: 4)
             if !compact {
@@ -108,9 +105,9 @@ struct ToolJSONTreeView: View {
                 .help("展开全部节点")
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 32)
-        .background(ToolTheme.toolbar)
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(ToolTheme.cardFrost)
     }
 
     private var searchBar: some View {
@@ -120,7 +117,7 @@ struct ToolJSONTreeView: View {
                 .foregroundStyle(Theme.tertiary)
             TextField("筛选键、值或路径…", text: $searchQuery)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(Theme.rowSubtitleFont)
                 .foregroundStyle(ToolTheme.ink)
             if !searchQuery.isEmpty {
                 Button {
@@ -133,7 +130,7 @@ struct ToolJSONTreeView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: 30)
         .background(ToolTheme.gutter)
     }
@@ -142,16 +139,18 @@ struct ToolJSONTreeView: View {
     private var treeContent: some View {
         switch analysis.validation {
         case .empty:
-            VStack(spacing: 10) {
-                Image(systemName: "curlybraces")
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(Theme.tertiary)
+            VStack(spacing: 12) {
+                FogOrganicSwatchCard(swatch: .mist, symbol: "curlybraces", symbolSize: 22)
+                    .frame(width: 52, height: 52)
                 Text("输入或粘贴 JSON 后可按树形层级浏览与检索")
-                    .font(.system(size: 12))
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(ToolTheme.secondary)
                     .multilineTextAlignment(.center)
                 if let onPasteJSON {
-                    ToolQuietButton(title: "从剪贴板粘贴", systemImage: "doc.on.clipboard", action: onPasteJSON)
+                    Button(action: onPasteJSON) {
+                        Label("从剪贴板粘贴", systemImage: "doc.on.clipboard")
+                    }
+                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
                 }
             }
             .padding(20)
@@ -159,14 +158,13 @@ struct ToolJSONTreeView: View {
 
         case .invalid(let message, let line, let column, _):
             VStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(Theme.warning)
+                FogOrganicSwatchCard(swatch: .blush, symbol: "exclamationmark.triangle", symbolSize: 20)
+                    .frame(width: 48, height: 48)
                 Text("第 \(line) 行第 \(column) 列存在语法错误")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(Theme.rowTitleFont)
                     .foregroundStyle(ToolTheme.ink)
                 Text(message)
-                    .font(.system(size: 11.5))
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(ToolTheme.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
@@ -375,21 +373,21 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
             if hasChildren {
                 Button(action: onToggleExpand) {
                     Image(systemName: row.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(
                             isCollapsedContainer
                                 ? ToolTheme.foldCollapsedText
                                 : (isChevronHovered ? ToolTheme.ink : ToolTheme.secondary)
                         )
-                        .frame(width: 26, height: 26)
+                        .frame(width: 24, height: 24)
                         .background(
                             isCollapsedContainer
                                 ? ToolTheme.foldCollapsedFill
                                 : (isChevronHovered ? ToolTheme.foldHoverFill : Theme.controlFill.opacity(0.55)),
-                            in: RoundedRectangle(cornerRadius: 6)
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 6)
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
                                 .strokeBorder(isCollapsedContainer ? ToolTheme.foldCollapsedBorder : Color.clear, lineWidth: 0.5)
                         )
                         .contentShape(Rectangle())
@@ -398,26 +396,26 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
                 .onHover { isChevronHovered = $0 }
                 .accessibilityLabel(row.isExpanded ? "折叠 \(node.key)" : "展开 \(node.key)")
             } else {
-                Color.clear.frame(width: 26, height: 26)
+                Color.clear.frame(width: 24, height: 24)
             }
 
             HStack(spacing: 6) {
                 typeBadge(for: node.kind)
 
                 Text(node.key)
-                    .font(.system(size: compact ? 12 : 12.5, weight: hasChildren ? .semibold : .regular, design: .monospaced))
+                    .font(.system(size: compact ? 12 : 12.5, weight: hasChildren ? .medium : .regular, design: .monospaced))
                     .foregroundStyle(hasChildren ? ToolTheme.ink : ToolTheme.syntaxKey)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 if let countLabel = node.countLabel {
                     Text(countLabel)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(isSelected ? ToolTheme.foldCollapsedText : ToolTheme.secondary)
-                        .padding(.horizontal, 5)
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(isSelected ? ToolTheme.ink : ToolTheme.secondary)
+                        .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(
-                            isSelected ? ToolTheme.foldCollapsedFill : Theme.controlFill,
+                            isSelected ? Theme.fogDeep : Theme.controlFill,
                             in: Capsule()
                         )
                 } else {
@@ -440,7 +438,7 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
                             .font(.system(size: 10.5))
                             .foregroundStyle(ToolTheme.secondary)
                             .frame(width: 22, height: 22)
-                            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .help("复制 JSONPath")
@@ -450,7 +448,7 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
                             .font(.system(size: 10.5))
                             .foregroundStyle(ToolTheme.secondary)
                             .frame(width: 22, height: 22)
-                            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .help("复制此节点值")
@@ -459,9 +457,9 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
                         Button(action: onJumpToCode) {
                             Image(systemName: "chevron.left.forwardslash.chevron.right")
                                 .font(.system(size: 10.5))
-                                .foregroundStyle(ToolTheme.accent)
+                                .foregroundStyle(Theme.onInk)
                                 .frame(width: 22, height: 22)
-                                .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 5))
+                                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .help("在代码中定位")
@@ -469,7 +467,8 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
                 }
             } else if compact {
                 Text("L\(node.line)")
-                    .font(.system(size: 10, design: .monospaced))
+                    .font(Theme.monoCaptionFont)
+                    .monospacedDigit()
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -477,13 +476,13 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
         .frame(height: compact ? 28 : 30)
         .background(
             isSelected
-                ? Theme.accentFill
+                ? Theme.rowSelected
                 : (isHovered ? Theme.rowHover : Color.clear),
-            in: RoundedRectangle(cornerRadius: 6)
+            in: RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(isSelected ? Theme.accentBorder : Color.clear, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous)
+                .strokeBorder(isSelected ? Theme.rowSelectedBorder : Color.clear, lineWidth: 0.75)
         )
         .onHover { isHovered = $0 }
         .contextMenu {
@@ -502,10 +501,14 @@ private struct JSONTreeRowView: View, @preconcurrency Equatable {
     private func typeBadge(for kind: JSONOutlineNode.Kind) -> some View {
         let color = ToolJSONTreeView.kindColor(for: kind)
         return Text(kind.badgeText)
-            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
             .foregroundStyle(color)
-            .frame(width: 24, height: 17)
-            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
+            .frame(width: 26, height: 17)
+            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .strokeBorder(color.opacity(0.22), lineWidth: 0.5)
+            )
     }
 
     private func previewColor(for kind: JSONOutlineNode.Kind) -> Color {

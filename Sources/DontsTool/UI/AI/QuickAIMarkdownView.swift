@@ -170,45 +170,45 @@ private struct QuickAIProseView: View {
             Color.clear.frame(height: 4)
         } else if trimmed.hasPrefix("### ") {
             inlineMarkdownText(String(trimmed.dropFirst(4)))
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.system(size: 13.5, weight: .medium))
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 4)
         } else if trimmed.hasPrefix("## ") {
             inlineMarkdownText(String(trimmed.dropFirst(3)))
-                .font(.system(size: 14.5, weight: .semibold))
+                .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 5)
         } else if trimmed.hasPrefix("# ") {
             inlineMarkdownText(String(trimmed.dropFirst(2)))
-                .font(.system(size: 15.5, weight: .semibold))
+                .font(.system(size: 15.5, weight: .medium))
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 6)
         } else if trimmed.hasPrefix("> ") {
             HStack(alignment: .top, spacing: 8) {
                 RoundedRectangle(cornerRadius: 1)
-                    .fill(Theme.accent.opacity(0.6))
+                    .fill(Theme.tertiary.opacity(0.65))
                     .frame(width: 2.5)
                 inlineMarkdownText(String(trimmed.dropFirst(2)))
-                    .font(.system(size: 13))
+                    .font(Theme.bodyFont)
                     .foregroundStyle(Theme.secondary)
             }
             .padding(.vertical, 2)
         } else if let bullet = extractBullet(rawLine) {
             HStack(alignment: .top, spacing: 7) {
                 Text(bullet.marker)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
                 inlineMarkdownText(bullet.body)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.ink)
+                    .font(Theme.bodyFont)
+                    .foregroundStyle(Theme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.leading, CGFloat(min(bullet.indent, 4)) * 8)
         } else {
             inlineMarkdownText(rawLine)
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.ink)
-                .lineSpacing(3)
+                .font(Theme.bodyFont)
+                .foregroundStyle(Theme.text)
+                .lineSpacing(3.5)
         }
     }
 
@@ -254,12 +254,12 @@ private struct QuickAICodeBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(language?.isEmpty == false ? language! : "代码")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                Text(language?.isEmpty == false ? language! : "code")
+                    .font(Theme.monoCaptionFont)
                     .foregroundStyle(Theme.tertiary)
                 if !isClosed {
-                    Text("生成中…")
-                        .font(.system(size: 10.5))
+                    Text("streaming…")
+                        .font(Theme.monoCaptionFont)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
@@ -270,20 +270,20 @@ private struct QuickAICodeBlockView: View {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 10.5, weight: .medium))
                         Text(copied ? "已复制" : "复制代码")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(Theme.monoCaptionFont)
                     }
-                    .foregroundStyle(copied ? Theme.success : Theme.secondary)
-                    .padding(.horizontal, 7)
+                    .foregroundStyle(copied ? Theme.statusReady : Theme.secondary)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                    .background(copied ? Theme.statusReady.opacity(0.12) : Theme.controlFill, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FogPressStyle())
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Theme.controlFill.opacity(0.6))
+            .background(Theme.fogDeep.opacity(0.7))
 
-            Theme.separator.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             ScrollView(.horizontal, showsIndicators: true) {
                 Text(code.isEmpty ? " " : code)
@@ -294,10 +294,10 @@ private struct QuickAICodeBlockView: View {
                     .padding(10)
             }
         }
-        .background(Theme.controlFill.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.fogDeep.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Theme.controlBorder, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Theme.hairline, lineWidth: 0.75)
         )
     }
 

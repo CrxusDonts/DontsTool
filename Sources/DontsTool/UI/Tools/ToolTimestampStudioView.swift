@@ -23,15 +23,15 @@ struct ToolTimestampStudioView: View {
             let evaluation = evaluate(now: now)
 
             ScrollView(.vertical) {
-                VStack(spacing: 12) {
+                VStack(spacing: Metrics.toolCardSpacing) {
                     if let liveNow {
                         liveClockStrip(liveNow: liveNow)
                     }
                     inputCard(evaluation: evaluation, now: now)
                     resultGrid(evaluation: evaluation, now: now)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
             }
             .scrollIndicators(.automatic)
         }
@@ -42,19 +42,16 @@ struct ToolTimestampStudioView: View {
     private func liveClockStrip(liveNow: TimestampResult) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(clockPaused ? Theme.warning : Theme.success)
-                    .frame(width: 6.5, height: 6.5)
-                Text("当前时间")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(ToolTheme.secondary)
+                FogStatusDot(tone: clockPaused ? .warning : .ready, size: 6.5)
+                Text("live")
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.secondary)
             }
 
             ToolToolbarDivider()
 
             Text(liveNow.seconds)
-                .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
+                .font(Theme.monoFigureFont(size: 15))
                 .foregroundStyle(ToolTheme.ink)
                 .textSelection(.enabled)
 
@@ -66,7 +63,7 @@ struct ToolTimestampStudioView: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 liveCopyButton(title: "复制秒", id: "live-sec", value: liveNow.seconds)
                 liveCopyButton(title: "复制毫秒", id: "live-ms", value: liveNow.milliseconds)
                 Button {
@@ -79,21 +76,20 @@ struct ToolTimestampStudioView: View {
                 } label: {
                     Image(systemName: clockPaused ? "play.fill" : "pause.fill")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(clockPaused ? ToolTheme.accent : ToolTheme.secondary)
+                        .foregroundStyle(clockPaused ? Theme.onInk : ToolTheme.secondary)
                         .frame(width: 26, height: 26)
-                        .background(clockPaused ? Theme.accentFill : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(clockPaused ? Theme.accentBorder : Color.clear, lineWidth: 0.5))
-                        .contentShape(Rectangle())
+                        .background(clockPaused ? Theme.ink : Theme.controlFill, in: Circle())
+                        .overlay(Circle().strokeBorder(clockPaused ? .clear : Theme.cardBorder, lineWidth: 0.75))
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FogPressStyle())
                 .help(clockPaused ? "恢复实时刷新" : "暂停实时时钟")
                 .accessibilityLabel(clockPaused ? "恢复实时时钟" : "暂停实时时钟")
             }
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(ToolTheme.editor, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
     }
 
     private func liveCopyButton(title: String, id: String, value: String) -> some View {
@@ -101,15 +97,27 @@ struct ToolTimestampStudioView: View {
         return Button {
             triggerCopy(value, cardID: id, label: title)
         } label: {
-            Text(isCopied ? "已复制" : title)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(isCopied ? Theme.success : ToolTheme.secondary)
-                .padding(.horizontal, 9)
-                .frame(height: 26)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            HStack(spacing: 4) {
+                if isCopied {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .medium))
+                }
+                Text(isCopied ? "已复制" : title)
+                    .font(Theme.capsuleFont)
+            }
+            .foregroundStyle(isCopied ? Theme.statusReady : ToolTheme.ink)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(
+                isCopied ? Theme.statusReady.opacity(0.12) : Theme.pillIdleFill,
+                in: Capsule()
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(isCopied ? Theme.statusReady.opacity(0.32) : Theme.cardBorder, lineWidth: 0.75)
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
     }
 
     // MARK: - Smart Instant Input Card
@@ -119,25 +127,18 @@ struct ToolTimestampStudioView: View {
             HStack(spacing: 10) {
                 TextField("输入时间戳（10/13/16 位）或日期时间…", text: $session.input)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 16, weight: .medium, design: .monospaced))
+                    .font(Theme.monoFigureFont(size: 16))
                     .foregroundStyle(ToolTheme.ink)
                     .focused($inputFocused)
                     .accessibilityLabel("时间戳或日期输入")
 
                 if let badge = evaluation.detectedLabel {
-                    Text(badge)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(evaluation.error == nil ? ToolTheme.accent : ToolTheme.diffRemoved)
-                        .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .background(
-                            (evaluation.error == nil ? Theme.accentFill : ToolTheme.diffRemoved.opacity(0.14)),
-                            in: RoundedRectangle(cornerRadius: 5)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .strokeBorder(evaluation.error == nil ? Theme.accentBorder : ToolTheme.diffRemoved.opacity(0.35), lineWidth: 0.5)
-                        )
+                    FogPillBadge(
+                        badge,
+                        style: evaluation.error == nil ? .organic(.oat) : .statusError,
+                        compact: true,
+                        showsStatusDot: evaluation.error != nil
+                    )
                 }
 
                 Button {
@@ -149,9 +150,10 @@ struct ToolTimestampStudioView: View {
                         .font(.system(size: 12.5))
                         .foregroundStyle(ToolTheme.secondary)
                         .frame(width: 26, height: 26)
-                        .contentShape(Rectangle())
+                        .background(Theme.controlFill, in: Circle())
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FogPressStyle())
                 .help("从剪贴板粘贴")
                 .accessibilityLabel("粘贴")
 
@@ -160,22 +162,23 @@ struct ToolTimestampStudioView: View {
                         draftEditor.replaceInput("", actionName: "清空")
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(ToolTheme.secondary)
                             .frame(width: 26, height: 26)
-                            .contentShape(Rectangle())
+                            .background(Theme.controlFill, in: Circle())
+                            .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FogPressStyle())
                     .help("清空输入")
                     .accessibilityLabel("清空")
                 }
             }
             .padding(.horizontal, 14)
             .frame(height: 50)
-            .background(ToolTheme.workspace.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.fogDeep.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(inputFocused ? ToolTheme.accent.opacity(0.65) : ToolTheme.border, lineWidth: inputFocused ? 1 : 0.5)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(inputFocused ? Theme.controlBorder : Theme.hairline, lineWidth: inputFocused ? 1.2 : 0.75)
             )
             .padding(.horizontal, 12)
             .padding(.top, 12)
@@ -183,12 +186,10 @@ struct ToolTimestampStudioView: View {
 
             if let error = evaluation.error {
                 HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.warning)
+                    FogStatusDot(tone: .warning, size: 6)
                     Text(error)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .font(Theme.rowSubtitleFont)
+                        .foregroundStyle(Theme.statusWarning)
                         .lineLimit(2)
                     Spacer()
                 }
@@ -200,41 +201,38 @@ struct ToolTimestampStudioView: View {
                 presetChip("现在") { setDate(Date()) }
                 presetChip("今日 00:00") { setDate(startOfDay(offsetDays: 0)) }
                 presetChip("昨日 00:00") { setDate(startOfDay(offsetDays: -1)) }
-                presetChip("-1 小时") { shiftCurrent(by: -3600, base: evaluation.date ?? now) }
-                presetChip("+1 小时") { shiftCurrent(by: 3600, base: evaluation.date ?? now) }
-                presetChip("+1 天") { shiftCurrent(by: 86_400, base: evaluation.date ?? now) }
+                presetChip("-1h") { shiftCurrent(by: -3600, base: evaluation.date ?? now) }
+                presetChip("+1h") { shiftCurrent(by: 3600, base: evaluation.date ?? now) }
+                presetChip("+1d") { shiftCurrent(by: 86_400, base: evaluation.date ?? now) }
 
                 Spacer(minLength: 8)
 
                 if let result = evaluation.result, let date = evaluation.date {
                     let relative = ToolOperations.relativeDescription(from: date, relativeTo: now)
-                    Text(result.weekday.isEmpty ? relative : "\(relative) · \(result.weekday)")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(ToolTheme.secondary)
-                        .padding(.horizontal, 9)
-                        .frame(height: 24)
-                        .background(Theme.controlFill, in: Capsule())
-                        .overlay(Capsule().strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                    FogPillBadge(
+                        result.weekday.isEmpty ? relative : "\(relative) · \(result.weekday)",
+                        style: .fog,
+                        compact: true
+                    )
                 }
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 12)
         }
-        .background(ToolTheme.editor, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
     }
 
     private func presetChip(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(ToolTheme.secondary)
-                .padding(.horizontal, 9)
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(ToolTheme.ink)
+                .padding(.horizontal, 10)
                 .frame(height: 24)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                .background(Theme.pillIdleFill, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.pillIdleBorder, lineWidth: 0.75))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
     }
 
     // MARK: - 2×3 Structured Result Grid
@@ -249,11 +247,11 @@ struct ToolTimestampStudioView: View {
         }()
 
         let columns = [
-            GridItem(.flexible(), spacing: 10),
-            GridItem(.flexible(), spacing: 10)
+            GridItem(.flexible(), spacing: Metrics.toolCardSpacing),
+            GridItem(.flexible(), spacing: Metrics.toolCardSpacing)
         ]
 
-        return LazyVGrid(columns: columns, spacing: 10) {
+        return LazyVGrid(columns: columns, spacing: Metrics.toolCardSpacing) {
             resultCard(
                 id: "sec",
                 label: "Unix 秒 (10位)",
@@ -400,45 +398,54 @@ private struct TimestampResultCard: View {
     @State private var hovered = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(label)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ToolTheme.secondary)
-                    .lineLimit(1)
+        Button(action: onCopy) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Text(label)
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(ToolTheme.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(isCopied ? Theme.statusReady : (hovered ? ToolTheme.ink : Theme.tertiary))
+                        .frame(width: 22, height: 22)
+                        .background(
+                            isCopied ? Theme.statusReady.opacity(0.14) : (hovered ? Theme.controlFill : Color.clear),
+                            in: Circle()
+                        )
+                }
+
                 Text(value)
-                    .font(.system(size: 13.5, weight: .medium, design: .monospaced))
-                    .monospacedDigit()
+                    .font(Theme.monoFigureFont(size: 14))
                     .foregroundStyle(copyable ? ToolTheme.ink : Theme.tertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button(action: onCopy) {
-                Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isCopied ? Theme.success : (hovered ? ToolTheme.ink : ToolTheme.secondary))
-                    .frame(width: 28, height: 28)
-                    .background(
-                        isCopied ? Theme.success.opacity(0.14) : (hovered ? Theme.controlFill : Color.clear),
-                        in: RoundedRectangle(cornerRadius: 6)
-                    )
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!copyable)
-            .help("复制 \(label)")
-            .accessibilityLabel("复制\(label)")
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(RoundedRectangle(cornerRadius: Metrics.paneCornerRadius, style: .continuous))
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(ToolTheme.editor, in: RoundedRectangle(cornerRadius: 10))
+        .buttonStyle(FogPressStyle())
+        .disabled(!copyable)
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(hovered && copyable ? ToolTheme.accent.opacity(0.45) : ToolTheme.border, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Metrics.paneCornerRadius, style: .continuous)
+                .strokeBorder(
+                    isCopied
+                        ? Theme.statusReady.opacity(0.45)
+                        : (hovered && copyable ? Theme.controlBorder : .clear),
+                    lineWidth: isCopied || (hovered && copyable) ? 1 : 0
+                )
         )
         .onHover { hovered = $0 }
+        .help("点击复制 \(label)")
+        .accessibilityLabel("复制\(label)：\(value)")
+        .contextMenu {
+            if copyable {
+                Button("复制", action: onCopy)
+            }
+        }
     }
 }

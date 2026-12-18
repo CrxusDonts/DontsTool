@@ -77,11 +77,10 @@ extension ToolWorkspaceView {
             )
         }
         .frame(minWidth: 230, minHeight: 120)
-        .background(ToolTheme.editor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(codeEditorFocused ? ToolTheme.accent.opacity(0.65) : ToolTheme.border, lineWidth: codeEditorFocused ? 1 : 0.5)
+            RoundedRectangle(cornerRadius: Metrics.paneCornerRadius, style: .continuous)
+                .strokeBorder(codeEditorFocused ? Theme.controlBorder : .clear, lineWidth: codeEditorFocused ? 1.2 : 0)
         )
         .padding(4)
     }
@@ -160,9 +159,7 @@ extension ToolWorkspaceView {
 
             differences
                 .frame(minHeight: 145, idealHeight: 215)
-                .background(ToolTheme.editor)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
                 .padding(4)
         }
     }
@@ -173,14 +170,14 @@ extension ToolWorkspaceView {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text("结构差异")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(Theme.pillLabelFont)
                     .foregroundStyle(ToolTheme.ink)
 
                 if let comparison = session.comparison {
                     diffFilterPill(
                         title: "全部 \(comparison.total)",
                         kind: nil,
-                        tint: ToolTheme.secondary
+                        tint: ToolTheme.ink
                     )
                     diffFilterPill(
                         title: "+ 新增 \(comparison.added)",
@@ -201,13 +198,13 @@ extension ToolWorkspaceView {
 
                 Spacer()
 
-                Text(session.comparison == nil ? "尚未对比" : "点击差异行定位双侧光标")
-                    .font(.system(size: 11))
+                Text(session.comparison == nil ? "// compare" : "点击差异行定位双侧光标")
+                    .font(Theme.monoCaptionFont)
                     .foregroundStyle(Theme.tertiary)
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .background(ToolTheme.toolbar)
+            .background(ToolTheme.cardFrost)
 
             ToolTheme.border.frame(height: 0.5)
 
@@ -282,7 +279,7 @@ extension ToolWorkspaceView {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .background(selectedDifference == difference.id ? Theme.accentFill : Color.clear)
+                                .background(selectedDifference == difference.id ? Theme.rowSelected : Color.clear)
                                 .disabled(!session.isFresh)
 
                                 ToolTheme.border.frame(height: 0.5)
@@ -291,12 +288,12 @@ extension ToolWorkspaceView {
                     }
                 }
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     Text("编辑或粘贴两侧 JSON 后点击「对比」")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(Theme.rowTitleFont)
                         .foregroundStyle(ToolTheme.ink)
                     Text("对象对比忽略键顺序，数组按索引逐项对比；点击任意差异可立即同步定位左右编辑框。")
-                        .font(.system(size: 11.5))
+                        .font(Theme.rowSubtitleFont)
                         .foregroundStyle(ToolTheme.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -312,14 +309,17 @@ extension ToolWorkspaceView {
             diffFilter = kind
         } label: {
             Text(title)
-                .font(.system(size: 10.5, weight: active ? .semibold : .medium))
-                .foregroundStyle(active ? tint : ToolTheme.secondary)
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(active ? (kind == nil ? Theme.onInk : tint) : ToolTheme.secondary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-                .background(active ? tint.opacity(0.14) : Theme.controlFill, in: Capsule())
-                .overlay(Capsule().strokeBorder(active ? tint.opacity(0.36) : Color.clear, lineWidth: 0.5))
+                .background(
+                    active ? (kind == nil ? Theme.ink : tint.opacity(0.14)) : Theme.controlFill,
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(active ? (kind == nil ? .clear : tint.opacity(0.36)) : Theme.hairline, lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
     }
 
     private func diffKindBadge(_ kind: JSONDifference.Kind) -> some View {
@@ -330,7 +330,7 @@ extension ToolWorkspaceView {
         case .modified: "~"
         }
         return Text("\(prefix) \(kind.rawValue)")
-            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
             .foregroundStyle(color)
             .padding(.horizontal, 7)
             .padding(.vertical, 2.5)

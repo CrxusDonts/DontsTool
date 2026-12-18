@@ -137,7 +137,7 @@ final class QuickAIWindowController: NSWindowController, NSWindowDelegate, Nativ
 
     private static let expandedMinSize = NSSize(width: 660, height: 420)
     private static let collapsedMinSize = NSSize(width: 480, height: 400)
-    private static let sidebarWidth: CGFloat = 224
+    private static let sidebarWidth: CGFloat = Metrics.workspaceSidebarWidth
 
     init(session: QuickAISession, history: QuickAIHistoryStore, manager: QuickAIWindowManager) {
         self.session = session

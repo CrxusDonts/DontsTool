@@ -28,16 +28,17 @@ struct OCRWindowView: View {
                 resultPane
             }
             .padding(6)
-            .background(ToolTheme.workspace)
+            .background(Theme.canvas)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
             statusBar
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(ToolTheme.workspace)
-        .foregroundStyle(ToolTheme.ink)
-        .tint(ToolTheme.accent)
+        .background(Theme.canvas)
+        .foregroundStyle(Theme.ink)
+        .tint(Theme.ink)
+        .animation(Motion.switchEasing, value: session.engine)
         .onChange(of: session.engine) { _, _ in
             if session.image != nil {
                 session.recognize()
@@ -56,36 +57,32 @@ struct OCRWindowView: View {
         HStack(spacing: 10) {
             Color.clear.frame(width: 68, height: 1)
 
-            HStack(spacing: 10) {
-                Text("OCR 识图")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ToolTheme.ink)
-                    .lineLimit(1)
+            Theme.hairline.frame(width: 0.5, height: 16)
 
-                Picker("识别引擎", selection: $session.engine) {
-                    ForEach(OCREngine.allCases) { engine in
-                        Text(engine.displayName).tag(engine)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: 146)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("OCR 识图")
+                .font(Theme.windowTitleFont)
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
 
-            Picker("识别模式", selection: $session.mode) {
-                ForEach(OCRMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
+            FogSegmentedControl(
+                options: OCREngine.allCases,
+                selection: $session.engine
+            ) { engine, _ in
+                Text(engine.displayName)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .frame(width: 196)
-            .disabled(session.engine == .local)
-            .opacity(session.engine == .local ? 0.45 : 1)
-            .help(session.engine == .local ? "本地离线模式仅提取纯文本；切换为「AI 视觉」可使用 Markdown 还原与翻译" : "切换识别输出模式")
+
+            if session.engine == .ai {
+                FogSegmentedControl(
+                    options: OCRMode.allCases,
+                    selection: $session.mode
+                ) { mode, _ in
+                    Text(mode.displayName)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                .help("切换识别输出模式")
+            }
+
+            Spacer(minLength: 8)
 
             HStack(spacing: 6) {
                 modelBadgePill
@@ -94,84 +91,71 @@ struct OCRWindowView: View {
                     session.isPinned.toggle()
                 } label: {
                     Image(systemName: session.isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(session.isPinned ? ToolTheme.accent : ToolTheme.secondary)
+                        .font(.system(size: 12, weight: session.isPinned ? .medium : .regular))
+                        .foregroundStyle(session.isPinned ? Theme.onInk : Theme.secondary)
                         .frame(width: 26, height: 26)
-                        .background(session.isPinned ? Theme.accentFill : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                        .background(session.isPinned ? Theme.ink : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FogPressStyle())
                 .help(session.isPinned ? "取消置顶" : "置顶窗口")
+                .accessibilityLabel(session.isPinned ? "取消置顶" : "置顶窗口")
 
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape")
                         .font(.system(size: 12.5))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .foregroundStyle(Theme.secondary)
                         .frame(width: 26, height: 26)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FogPressStyle())
                 .help("模型服务设置（可为 OCR 单独绑定视觉模型）")
+                .accessibilityLabel("模型服务设置")
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.trailing, 12)
-        .frame(height: 40)
-        .background(ToolTheme.shell)
+        .frame(height: Metrics.toolTopBarHeight)
+        .background(Theme.canvas)
     }
 
     @ViewBuilder
     private var modelBadgePill: some View {
         if session.engine == .local {
             HStack(spacing: 5) {
-                Circle()
-                    .fill(Theme.success)
-                    .frame(width: 5.5, height: 5.5)
+                FogStatusDot(tone: .ready, size: 5.5)
                 Text("Apple Vision")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ToolTheme.secondary)
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 9)
             .frame(height: 24)
-            .background(Theme.controlFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            .background(Theme.pillIdleFill, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
         } else if session.isAIConfigured {
             Button(action: onOpenSettings) {
                 HStack(spacing: 5) {
-                    Circle()
-                        .fill(ToolTheme.accent)
-                        .frame(width: 5.5, height: 5.5)
+                    FogStatusDot(tone: .ready, size: 5.5)
                     Text(session.activeModelDisplay)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 9)
                 .frame(height: 24)
                 .frame(maxWidth: 180)
-                .background(Theme.controlFill, in: Capsule())
-                .overlay(Capsule().strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                .background(Theme.pillIdleFill, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FogPressStyle())
             .help("当前视觉模型：\(session.activeModelDisplay)（点击修改模型绑定）")
         } else {
             Button(action: onOpenSettings) {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(Theme.warning)
-                        .frame(width: 5.5, height: 5.5)
-                    Text("未配置模型")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Theme.warning)
-                }
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .background(Theme.warning.opacity(0.12), in: Capsule())
+                FogPillBadge("未配置模型", style: .statusWarning, compact: true, showsStatusDot: true)
             }
-            .buttonStyle(.plain)
-            .help("前往「设置 → 模型服务」配置视觉模型")
+            .buttonStyle(FogPressStyle())
+            .help("前往「设置 → AI 与翻译」配置视觉模型")
         }
     }
 
@@ -181,24 +165,38 @@ struct OCRWindowView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text("原图输入")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(ToolTheme.ink)
+                    .font(Theme.pillLabelFont)
+                    .foregroundStyle(Theme.ink)
                 if let image = session.image {
                     Text(image.sizeSummary)
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(Theme.monoCaptionFont)
+                        .monospacedDigit()
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                ToolQuietButton(title: "⌘V 粘贴", systemImage: "doc.on.clipboard", action: onPasteFromClipboard)
-                    .keyboardShortcut("v", modifiers: .command)
+                Button(action: onPasteFromClipboard) {
+                    HStack(spacing: 4) {
+                        FogKeyCap("⌘V")
+                        Text("粘贴")
+                            .font(Theme.capsuleFont)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(Theme.pillIdleFill.opacity(0.75), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+                }
+                .buttonStyle(FogPressStyle())
+                .keyboardShortcut("v", modifiers: .command)
+
                 ToolQuietButton(title: "框选截屏", systemImage: "crop", action: onCaptureRegion)
             }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(ToolTheme.toolbar)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Theme.cardFrost)
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             ZStack(alignment: .bottomTrailing) {
                 if let image = session.image, let nsImage = NSImage(data: image.data) {
@@ -217,7 +215,7 @@ struct OCRWindowView: View {
                         }
 
                         Text("支持 ⌘V 直接粘贴新截图或拖入图片")
-                            .font(.system(size: 11))
+                            .font(Theme.monoCaptionFont)
                             .foregroundStyle(Theme.tertiary)
                             .padding(.bottom, 10)
                     }
@@ -225,30 +223,54 @@ struct OCRWindowView: View {
 
                     HStack(spacing: 2) {
                         zoomChip("适应", active: !actualSizeZoom) { actualSizeZoom = false }
+                        Text("/").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
                         zoomChip("100%", active: actualSizeZoom) { actualSizeZoom = true }
                     }
-                    .padding(3)
-                    .background(ToolTheme.shell.opacity(0.92), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Theme.cardElevated, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 3)
                     .padding(.trailing, 14)
                     .padding(.bottom, 30)
                 } else {
                     VStack(spacing: 12) {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 28, weight: .light))
-                            .foregroundStyle(Theme.tertiary)
+                        ZStack {
+                            RoundedRectangle(cornerRadius: Metrics.organicInsetRadius, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Theme.OrganicSwatch.mist.gradientStart, Theme.OrganicSwatch.sage.gradientEnd],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: Metrics.organicInsetRadius, style: .continuous)
+                                        .strokeBorder(Theme.cardBorder, lineWidth: 0.75)
+                                )
+                            Image(systemName: "photo.badge.plus")
+                                .font(.system(size: 24, weight: .regular))
+                                .foregroundStyle(Theme.OrganicSwatch.mist.symbolForeground)
+                        }
+                        .frame(width: 72, height: 58)
+
                         Text("粘贴截图（⌘V）、框选截屏或拖入图片")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(ToolTheme.ink)
+                            .font(Theme.rowTitleFont)
+                            .foregroundStyle(Theme.ink)
                         Text("支持 PNG / JPEG / WebP / HEIC，贴图即刻开始识别")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .font(Theme.rowSubtitleFont)
+                            .foregroundStyle(Theme.secondary)
                         HStack(spacing: 8) {
-                            Button("粘贴剪贴板截图", action: onPasteFromClipboard)
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
+                            Button(action: onPasteFromClipboard) {
+                                HStack(spacing: 5) {
+                                    Text("粘贴剪贴板截图")
+                                    FogKeyCap("⌘V", inverted: true)
+                                }
+                            }
+                            .buttonStyle(FogInkButtonStyle(compact: true))
+
                             Button("框选截屏", action: onCaptureRegion)
-                                .controlSize(.small)
+                                .buttonStyle(FogSecondaryButtonStyle(compact: true))
                         }
                         .padding(.top, 4)
                     }
@@ -256,14 +278,13 @@ struct OCRWindowView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(ToolTheme.workspace.opacity(0.45))
+            .background(Theme.OrganicSwatch.mist.softFill.opacity(0.45))
         }
         .frame(minWidth: 280, idealWidth: 390, maxWidth: .infinity, maxHeight: .infinity)
-        .background(ToolTheme.editor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(isDropTargeted ? ToolTheme.accent : ToolTheme.border, lineWidth: isDropTargeted ? 1.5 : 0.5)
+            RoundedRectangle(cornerRadius: Metrics.paneCornerRadius, style: .continuous)
+                .strokeBorder(isDropTargeted ? Theme.controlBorder : .clear, lineWidth: isDropTargeted ? 1.5 : 0)
         )
         .padding(4)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
@@ -274,11 +295,11 @@ struct OCRWindowView: View {
     private func zoomChip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 10.5, weight: active ? .semibold : .regular))
-                .foregroundStyle(active ? ToolTheme.ink : ToolTheme.secondary)
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(active ? Theme.ink : Theme.secondary)
                 .padding(.horizontal, 7)
                 .frame(height: 20)
-                .background(active ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+                .background(active ? Theme.fogDeep : Color.clear, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -289,36 +310,33 @@ struct OCRWindowView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Text("识别结果")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(ToolTheme.ink)
+                    .font(Theme.pillLabelFont)
+                    .foregroundStyle(Theme.ink)
                     .fixedSize()
 
                 if session.isRunning {
                     HStack(spacing: 5) {
                         ProgressView().controlSize(.mini)
                         Text("识别中…")
-                            .font(.system(size: 11))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .font(Theme.monoCaptionFont)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .fixedSize()
                 } else if session.didAutoCopy, let duration = session.lastDurationSeconds {
-                    HStack(spacing: 3.5) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 9, weight: .bold))
-                        Text(String(format: "已复制 · %.1fs", duration))
-                            .font(.system(size: 10.5, weight: .medium))
-                    }
-                    .foregroundStyle(ToolTheme.accent)
-                    .padding(.horizontal, 7)
-                    .frame(height: 20)
-                    .background(Theme.accentFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.accentBorder, lineWidth: 0.5))
+                    FogPillBadge(
+                        String(format: "已复制 · %.1fs", duration),
+                        style: .statusReady,
+                        compact: true,
+                        showsStatusDot: true
+                    )
                     .fixedSize()
                 } else if let duration = session.lastDurationSeconds, session.hasOutput {
-                    Text(String(format: "%.1fs", duration))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(Theme.tertiary)
-                        .fixedSize()
+                    FogPillBadge(
+                        String(format: "%.1fs", duration),
+                        style: .fog,
+                        compact: true
+                    )
+                    .fixedSize()
                 }
 
                 Spacer(minLength: 4)
@@ -341,16 +359,17 @@ struct OCRWindowView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(session.image == nil ? Theme.tertiary : ToolTheme.secondary)
-                            .frame(width: 24, height: 22)
-                            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
-                            .contentShape(Rectangle())
+                            .foregroundStyle(session.image == nil ? Theme.quaternary : Theme.secondary)
+                            .frame(width: 26, height: 24)
+                            .background(Theme.pillIdleFill.opacity(0.65), in: Circle())
+                            .overlay(Circle().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+                            .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FogPressStyle())
                     .disabled(session.image == nil)
                     .keyboardShortcut("r", modifiers: .command)
                     .help("重新识别 (⌘R)")
+                    .accessibilityLabel("重新识别")
                     .fixedSize()
                 }
 
@@ -368,80 +387,106 @@ struct OCRWindowView: View {
                     } label: {
                         Image(systemName: "note.text.badge.plus")
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(session.image == nil ? Theme.tertiary : ToolTheme.secondary)
+                            .foregroundStyle(session.image == nil ? Theme.quaternary : Theme.secondary)
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
-                    .tint(ToolTheme.secondary)
-                    .frame(width: 24, height: 22)
-                    .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                    .tint(Theme.secondary)
+                    .frame(width: 26, height: 24)
+                    .background(Theme.pillIdleFill.opacity(0.65), in: Circle())
+                    .overlay(Circle().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
                     .disabled(session.image == nil)
                     .help("保存截图或识别结果到便笺")
+                    .accessibilityLabel("保存至便笺")
                     .fixedSize()
                 }
 
-                ToolQuietButton(
-                    title: "问 AI",
-                    systemImage: "sparkles",
-                    disabled: session.image == nil
-                ) {
-                    onOpenQuickAI()
+                Button(action: onOpenQuickAI) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(session.image == nil ? Theme.quaternary : Theme.secondary)
+                        .frame(width: 26, height: 24)
+                        .background(Theme.pillIdleFill.opacity(0.65), in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+                        .contentShape(Circle())
                 }
+                .buttonStyle(FogPressStyle())
+                .disabled(session.image == nil)
                 .help("带图发送到 AI 快问窗口继续追问")
+                .accessibilityLabel("带图问 AI")
                 .fixedSize()
 
-                ToolQuietButton(
-                    title: copiedFeedback ? "已复制" : "复制",
-                    systemImage: copiedFeedback ? "checkmark" : "doc.on.doc",
-                    active: session.hasOutput,
-                    disabled: !session.hasOutput
-                ) {
+                Button {
                     session.copyOutput()
                     copiedFeedback = true
                     Task { @MainActor in
                         try? await Task.sleep(for: .seconds(1.2))
                         copiedFeedback = false
                     }
+                } label: {
+                    HStack(spacing: 5) {
+                        if copiedFeedback {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        Text(copiedFeedback ? "已复制" : "复制")
+                            .font(Theme.capsuleFont)
+                        if !copiedFeedback {
+                            FogKeyCap("⇧⌘C", inverted: true)
+                        }
+                    }
+                    .foregroundStyle(copiedFeedback ? .white : Theme.onInk)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(
+                        copiedFeedback
+                            ? Theme.statusReady
+                            : (session.hasOutput ? Theme.ink : Theme.ink.opacity(0.32)),
+                        in: Capsule()
+                    )
                 }
+                .buttonStyle(FogPressStyle())
+                .disabled(!session.hasOutput)
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .help("复制识别结果 (⇧⌘C)")
                 .fixedSize()
             }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(ToolTheme.toolbar)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Theme.cardFrost)
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             Group {
                 if let error = session.errorMessage {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Theme.warning)
+                            FogStatusDot(tone: .warning, size: 6.5)
+                                .padding(.top, 4)
                             Text(error)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(ToolTheme.ink)
+                                .font(Theme.bodyFont)
+                                .foregroundStyle(Theme.ink)
                                 .textSelection(.enabled)
                         }
                         HStack(spacing: 8) {
                             if session.image != nil {
-                                Button("重试") { session.recognize() }.controlSize(.small)
+                                Button("重试") { session.recognize() }
+                                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
                             }
                             if session.engine == .ai {
                                 Button("切到本地离线识字") {
                                     session.engine = .local
                                 }
-                                .controlSize(.small)
+                                .buttonStyle(FogSecondaryButtonStyle(compact: true))
                                 Button("模型服务设置", action: onOpenSettings)
-                                    .controlSize(.small)
+                                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
                             }
                         }
                         Spacer()
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Theme.OrganicSwatch.blush.softFill.opacity(0.35))
                 } else if session.hasOutput {
                     ScrollView(.vertical) {
                         Group {
@@ -450,8 +495,8 @@ struct OCRWindowView: View {
                             } else {
                                 Text(session.output)
                                     .font(.system(size: 13.5, design: session.mode == .markdown ? .monospaced : .default))
-                                    .foregroundStyle(ToolTheme.ink)
-                                    .lineSpacing(4)
+                                    .foregroundStyle(Theme.text)
+                                    .lineSpacing(4.5)
                                     .textSelection(.enabled)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -462,18 +507,17 @@ struct OCRWindowView: View {
                     VStack(spacing: 10) {
                         ProgressView().controlSize(.regular)
                         Text(session.engine == .ai ? "正在调用视觉模型识别图片…" : "正在使用 Apple Vision 离线识别…")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .font(Theme.rowSubtitleFont)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "text.viewfinder")
-                            .font(.system(size: 24, weight: .light))
-                            .foregroundStyle(Theme.tertiary)
+                    VStack(spacing: 10) {
+                        FogOrganicSwatchCard(swatch: .sage, symbol: "text.viewfinder", symbolSize: 22)
+                            .frame(width: 50, height: 50)
                         Text("粘贴或截屏后将在此实时展示识别结果")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .font(Theme.rowSubtitleFont)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -481,20 +525,27 @@ struct OCRWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: 360, idealWidth: 490, maxWidth: .infinity, maxHeight: .infinity)
-        .background(ToolTheme.editor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
         .padding(4)
     }
 
     // MARK: - Bottom Status Bar
 
     private var statusBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            Text("// ocr")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+
+            Text("·")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+
             Text(session.didAutoCopy
                  ? "已自动复制到剪贴板 · ⌘V 粘贴新图即可连续识别"
-                 : "⌘V 粘贴新图即可连续识别 · 支持表格 / 公式 / 代码还原")
-                .foregroundStyle(ToolTheme.secondary)
+                 : (session.autoCopy ? "自动复制已开启" : "⌘V 粘贴新图即可连续识别"))
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
@@ -502,23 +553,28 @@ struct OCRWindowView: View {
 
             Toggle("识别后自动复制", isOn: $session.autoCopy)
                 .toggleStyle(.checkbox)
+                .tint(Theme.ink)
+
+            Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
 
             Text("\(session.output.count) 字符")
-                .font(.system(size: 11, design: .monospaced))
+                .font(Theme.monoCaptionFont)
+                .monospacedDigit()
                 .foregroundStyle(Theme.tertiary)
 
-            Text("Esc 关闭")
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(Theme.tertiary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
+
+            HStack(spacing: 4) {
+                FogKeyCap("esc")
+                Text("关闭")
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.tertiary)
+            }
         }
-        .font(.system(size: 11))
+        .font(Theme.monoCaptionFont)
         .padding(.horizontal, 14)
         .frame(height: 26)
-        .background(ToolTheme.shell)
+        .background(Theme.canvas)
     }
 
     private func handleDrop(providers: [NSItemProvider]) -> Bool {

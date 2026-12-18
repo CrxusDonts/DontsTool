@@ -32,8 +32,8 @@ struct LocalNoteWorkspaceView: View {
                     onEmptyTrash: onEmptyTrash,
                     onOpenWindow: onOpenWindow
                 )
-                .frame(width: 220)
-                ToolTheme.border.frame(width: 0.5)
+                .frame(width: Metrics.workspaceSidebarWidth)
+                Theme.hairline.frame(width: 0.5)
             }
 
             LocalNoteEditorPaneView(
@@ -50,7 +50,8 @@ struct LocalNoteWorkspaceView: View {
             )
         }
         .ignoresSafeArea(.container, edges: .top)
-        .foregroundStyle(ToolTheme.ink)
-        .background(ToolTheme.editor)
+        .foregroundStyle(Theme.ink)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
     }
 }

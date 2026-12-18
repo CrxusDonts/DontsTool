@@ -15,6 +15,8 @@ struct LocalNoteSidebarView: View {
     let onEmptyTrash: () -> Void
     let onOpenWindow: (UUID) -> Void
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     private var filteredNotes: [LocalNoteRecord] {
         store.search(state.sidebarQuery, limit: 200)
     }
@@ -79,41 +81,45 @@ struct LocalNoteSidebarView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            .background(Theme.fogDeep.opacity(0.75), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if state.showingTrash {
                         HStack {
-                            Text("最近删除")
-                                .font(Theme.groupCaptionFont)
+                            Text("trash // 最近删除")
+                                .font(Theme.monoCaptionFont)
                                 .foregroundStyle(Theme.tertiary)
                             Spacer()
                             Button("返回") {
                                 state.showingTrash = false
                                 state.previewingTrashedID = nil
                             }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .buttonStyle(FogPressStyle())
+                            .font(Theme.monoCaptionFont)
+                            .foregroundStyle(Theme.secondary)
                         }
                         .padding(.horizontal, 8)
-                        .padding(.top, 8)
+                        .padding(.top, 10)
                         .padding(.bottom, 4)
 
                         if filteredTrashedNotes.isEmpty {
-                            Text(store.trashedNotes.isEmpty ? "没有已删除的便笺" : "没有匹配的已删除便笺")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.tertiary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 16)
+                            VStack(spacing: 8) {
+                                FogOrganicSwatchCard(swatch: .mist, symbol: "trash", symbolSize: 16, cornerRadius: 10)
+                                    .frame(width: 36, height: 36)
+                                Text(store.trashedNotes.isEmpty ? "没有已删除的便笺" : "没有匹配的已删除便笺")
+                                    .font(Theme.rowSubtitleFont)
+                                    .foregroundStyle(Theme.tertiary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
                         } else {
                             ForEach(filteredTrashedNotes) { note in
                                 LocalNoteSidebarRow(
@@ -130,23 +136,27 @@ struct LocalNoteSidebarView: View {
                         }
                     } else {
                         if !pinnedNotes.isEmpty {
-                            sidebarSectionCaption("置顶")
+                            sidebarSectionCaption("pinned // 置顶")
                             ForEach(pinnedNotes) { note in
                                 activeNoteRow(note)
                             }
                         }
                         if !recentNotes.isEmpty {
-                            sidebarSectionCaption(pinnedNotes.isEmpty ? "全部便笺" : "最近")
+                            sidebarSectionCaption(pinnedNotes.isEmpty ? "notes // 全部便笺" : "recent // 最近")
                             ForEach(recentNotes) { note in
                                 activeNoteRow(note)
                             }
                         }
                         if filteredNotes.isEmpty {
-                            Text("没有匹配的便笺")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Theme.tertiary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 16)
+                            VStack(spacing: 8) {
+                                FogOrganicSwatchCard(swatch: .sage, symbol: "note.text", symbolSize: 16, cornerRadius: 10)
+                                    .frame(width: 36, height: 36)
+                                Text("没有匹配的便笺")
+                                    .font(Theme.rowSubtitleFont)
+                                    .foregroundStyle(Theme.tertiary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
                         }
                     }
                 }
@@ -155,7 +165,7 @@ struct LocalNoteSidebarView: View {
             }
             .scrollIndicators(.hidden)
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             HStack(spacing: 6) {
                 Button {
@@ -173,14 +183,15 @@ struct LocalNoteSidebarView: View {
                             .font(.system(size: 11.5, weight: state.showingTrash ? .medium : .regular))
                         if !store.trashedNotes.isEmpty {
                             Text("\(store.trashedNotes.count)")
-                                .font(.system(size: 10, design: .monospaced))
-                                .foregroundStyle(Theme.tertiary)
-                                .padding(.horizontal, 5)
+                                .font(Theme.monoCaptionFont)
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.secondary)
+                                .padding(.horizontal, 6)
                                 .padding(.vertical, 1)
-                                .background(Theme.controlFill, in: Capsule())
+                                .background(Theme.fogDeep, in: Capsule())
                         }
                     }
-                    .foregroundStyle(state.showingTrash ? ToolTheme.ink : ToolTheme.secondary)
+                    .foregroundStyle(state.showingTrash ? Theme.ink : Theme.secondary)
                 }
                 .buttonStyle(.plain)
 
@@ -189,22 +200,29 @@ struct LocalNoteSidebarView: View {
                 if state.showingTrash && !store.trashedNotes.isEmpty {
                     Button("清空", role: .destructive, action: onEmptyTrash)
                         .buttonStyle(.plain)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.warning)
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(Theme.statusError)
                 }
             }
             .padding(.horizontal, 12)
             .frame(height: 30)
         }
-        .background(ToolTheme.shell)
+        .background {
+            ZStack {
+                Theme.canvas
+                if !reduceTransparency {
+                    Rectangle().fill(.ultraThinMaterial).opacity(0.6)
+                }
+            }
+        }
     }
 
     private func sidebarSectionCaption(_ title: String) -> some View {
         Text(title)
-            .font(Theme.groupCaptionFont)
+            .font(Theme.monoCaptionFont)
             .foregroundStyle(Theme.tertiary)
             .padding(.horizontal, 8)
-            .padding(.top, 6)
+            .padding(.top, 8)
             .padding(.bottom, 2)
     }
 
@@ -249,31 +267,32 @@ private struct LocalNoteSidebarRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(note.title)
-                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(ToolTheme.ink)
+                        .font(Theme.rowTitleFont)
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(relativeTime(note.updatedAt))
-                        .font(.system(size: 10))
+                        .font(Theme.monoCaptionFont)
+                        .monospacedDigit()
                         .foregroundStyle(Theme.tertiary)
                 }
                 Text(previewText)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.tertiary)
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .frame(height: 46)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(isSelected ? Theme.selection : (isHovered ? Theme.rowHover : Color.clear))
+                RoundedRectangle(cornerRadius: Metrics.rowCornerRadius, style: .continuous)
+                    .fill(isSelected ? Theme.rowSelected : (isHovered ? Theme.rowHover : Color.clear))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(isSelected ? Theme.selectionBorder : Color.clear, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: Metrics.rowCornerRadius, style: .continuous)
+                    .strokeBorder(isSelected ? Theme.rowSelectedBorder : Color.clear, lineWidth: 1)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 7))
+            .contentShape(RoundedRectangle(cornerRadius: Metrics.rowCornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }

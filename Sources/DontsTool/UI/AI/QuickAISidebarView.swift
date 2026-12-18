@@ -11,6 +11,7 @@ struct QuickAISidebarView: View {
     let onDelete: (UUID) -> Void
     let onRename: (UUID, String) -> Void
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var query = ""
     @State private var renamingRecord: QuickAIConversationRecord?
     @State private var renameDraft = ""
@@ -35,9 +36,9 @@ struct QuickAISidebarView: View {
             }
         }
         var sections: [(String, [QuickAIConversationRecord])] = []
-        if !today.isEmpty { sections.append(("今天", today)) }
-        if !yesterday.isEmpty { sections.append(("昨天", yesterday)) }
-        if !earlier.isEmpty { sections.append(("更早", earlier)) }
+        if !today.isEmpty { sections.append(("today // 今天", today)) }
+        if !yesterday.isEmpty { sections.append(("yesterday // 昨天", yesterday)) }
+        if !earlier.isEmpty { sections.append(("earlier // 更早", earlier)) }
         return sections
     }
 
@@ -85,27 +86,31 @@ struct QuickAISidebarView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            .background(Theme.fogDeep.opacity(0.75), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             if filtered.isEmpty {
-                VStack(spacing: 6) {
+                VStack(spacing: 10) {
                     Spacer()
-                    Image(systemName: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass")
-                        .font(.system(size: 18, weight: .light))
-                        .foregroundStyle(Theme.tertiary)
+                    FogOrganicSwatchCard(
+                        swatch: query.isEmpty ? .milkTea : .mist,
+                        symbol: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass",
+                        symbolSize: 18,
+                        cornerRadius: Metrics.organicInsetRadius
+                    )
+                    .frame(width: 44, height: 44)
                     Text(query.isEmpty ? "暂无历史对话" : "未找到匹配对话")
-                        .font(.system(size: 12))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .font(Theme.rowTitleFont)
+                        .foregroundStyle(Theme.ink)
                     if query.isEmpty {
                         Text("发送消息后将自动保存在本机")
-                            .font(.system(size: 11))
+                            .font(Theme.monoCaptionFont)
                             .foregroundStyle(Theme.tertiary)
                     }
                     Spacer()
@@ -117,10 +122,10 @@ struct QuickAISidebarView: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(grouped, id: \.title) { section in
                             Text(section.title)
-                                .font(Theme.groupCaptionFont)
+                                .font(Theme.monoCaptionFont)
                                 .foregroundStyle(Theme.tertiary)
                                 .padding(.horizontal, 10)
-                                .padding(.top, 8)
+                                .padding(.top, 10)
                                 .padding(.bottom, 3)
 
                             ForEach(section.items) { item in
@@ -131,13 +136,15 @@ struct QuickAISidebarView: View {
                     .padding(.horizontal, 8)
                     .padding(.bottom, 10)
                 }
+                .scrollIndicators(.hidden)
             }
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             HStack {
-                Text("共 \(history.conversations.count) 条对话")
-                    .font(.system(size: 11))
+                Text("// \(history.conversations.count) 条对话")
+                    .font(Theme.monoCaptionFont)
+                    .monospacedDigit()
                     .foregroundStyle(Theme.tertiary)
                 Spacer()
                 if !history.conversations.isEmpty {
@@ -148,7 +155,7 @@ struct QuickAISidebarView: View {
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 11.5))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .foregroundStyle(Theme.secondary)
                             .frame(width: 22, height: 20)
                             .contentShape(Rectangle())
                     }
@@ -159,26 +166,42 @@ struct QuickAISidebarView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(height: 28)
+            .frame(height: 30)
         }
-        .background(ToolTheme.shell)
+        .background {
+            ZStack {
+                Theme.canvas
+                if !reduceTransparency {
+                    Rectangle().fill(.ultraThinMaterial).opacity(0.6)
+                }
+            }
+        }
         .popover(item: $renamingRecord) { target in
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("重命名对话")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(Theme.rowTitleFont)
+                    .foregroundStyle(Theme.ink)
                 TextField("对话标题", text: $renameDraft)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .font(Theme.bodyFont)
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(Theme.fogDeep, in: RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
                     .onSubmit { commitRename(target) }
                 HStack {
                     Spacer()
                     Button("取消") { renamingRecord = nil }
+                        .buttonStyle(FogSecondaryButtonStyle(compact: true))
                     Button("保存") { commitRename(target) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(FogInkButtonStyle(compact: true, isEnabled: !renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                         .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .padding(14)
             .frame(width: 260)
+            .background(Theme.cardElevated)
         }
     }
 
@@ -192,22 +215,23 @@ struct QuickAISidebarView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(item.title)
-                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(ToolTheme.ink)
+                            .font(Theme.rowTitleFont)
+                            .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 4)
                         if !isHovered {
                             Text(Self.shortTime(item.updatedAt))
-                                .font(.system(size: 10.5))
+                                .font(Theme.monoCaptionFont)
+                                .monospacedDigit()
                                 .foregroundStyle(Theme.tertiary)
                                 .lineLimit(1)
                         }
                     }
                     if !item.previewText.isEmpty {
                         Text(item.previewText)
-                            .font(.system(size: 11))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .font(Theme.rowSubtitleFont)
+                            .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -223,7 +247,7 @@ struct QuickAISidebarView: View {
                 } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 10.5))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .foregroundStyle(Theme.secondary)
                         .frame(width: 20, height: 20)
                         .contentShape(Rectangle())
                 }
@@ -231,11 +255,15 @@ struct QuickAISidebarView: View {
                 .help("删除对话")
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(
-            RoundedRectangle(cornerRadius: 7)
-                .fill(isSelected ? Theme.selection : (isHovered ? Theme.rowHover : Color.clear))
+            RoundedRectangle(cornerRadius: Metrics.rowCornerRadius, style: .continuous)
+                .fill(isSelected ? Theme.rowSelected : (isHovered ? Theme.rowHover : Color.clear))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Metrics.rowCornerRadius, style: .continuous)
+                .strokeBorder(isSelected ? Theme.rowSelectedBorder : Color.clear, lineWidth: 1)
         )
         .onHover { hovering in
             hoveredID = hovering ? item.id : (hoveredID == item.id ? nil : hoveredID)

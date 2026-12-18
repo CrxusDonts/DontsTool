@@ -34,7 +34,7 @@ struct ToolEditorPane<Actions: View>: View {
                         .frame(width: 6, height: 6)
                 }
                 Text(title)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(Theme.pillLabelFont)
                     .foregroundStyle(ToolTheme.ink)
                     .lineLimit(1)
                     .help(title)
@@ -45,6 +45,7 @@ struct ToolEditorPane<Actions: View>: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(ToolTheme.secondary)
                     .help("重命名这一侧")
+                    .accessibilityLabel("重命名这一侧")
                     .popover(isPresented: $renaming) {
                         ToolNameEditor(label: "内容名称", current: name.wrappedValue, onCancel: { renaming = false }) { value in
                             name.wrappedValue = value; renaming = false
@@ -53,15 +54,15 @@ struct ToolEditorPane<Actions: View>: View {
                 }
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(Theme.monoCaptionFont)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer(minLength: 0)
                 actions().controlSize(.small)
             }
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .background(ToolTheme.toolbar)
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .background(ToolTheme.cardFrost)
 
             ToolTheme.border.frame(height: 0.5)
 
@@ -85,23 +86,22 @@ struct ToolEditorPane<Actions: View>: View {
 
             if stale {
                 HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.circle")
+                    FogStatusDot(tone: .warning, size: 6)
                     Text("旧结果已过期，请重新处理")
                     Spacer(minLength: 0)
                 }
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.warning)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Theme.warning.opacity(0.08))
+                .font(Theme.rowSubtitleFont)
+                .foregroundStyle(Theme.statusWarning)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Theme.statusWarning.opacity(0.08))
             }
         }
         .frame(minWidth: 230, minHeight: 120)
-        .background(ToolTheme.editor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(focused ? ToolTheme.accent.opacity(0.65) : ToolTheme.border, lineWidth: focused ? 1 : 0.5)
+            RoundedRectangle(cornerRadius: Metrics.paneCornerRadius, style: .continuous)
+                .strokeBorder(focused ? Theme.controlBorder : .clear, lineWidth: focused ? 1.2 : 0)
         )
         .padding(4)
     }
@@ -122,22 +122,40 @@ struct ToolNameEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(label).font(.system(size: 13, weight: .semibold))
+            Text(label)
+                .font(Theme.rowTitleFont)
+                .foregroundStyle(Theme.ink)
             TextField("输入名称", text: $name)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .font(Theme.bodyFont)
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Theme.fogDeep, in: RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous)
+                        .strokeBorder(focus ? Theme.controlBorder : Theme.hairline, lineWidth: 1)
+                )
                 .focused($focus)
                 .onSubmit { save() }
                 .accessibilityLabel(label)
             HStack {
-                Text("最多 80 个字符").font(.system(size: 11)).foregroundStyle(ToolTheme.secondary)
+                Text("最多 80 个字符")
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.tertiary)
                 Spacer()
-                Button("取消", action: onCancel).keyboardShortcut(.cancelAction)
-                Button("保存", action: save).buttonStyle(.borderedProminent).disabled(trimmed.isEmpty)
+                Button("取消", action: onCancel)
+                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
+                    .keyboardShortcut(.cancelAction)
+                Button("保存", action: save)
+                    .buttonStyle(FogInkButtonStyle(compact: true, isEnabled: !trimmed.isEmpty))
+                    .disabled(trimmed.isEmpty)
             }
         }
         .padding(16)
         .frame(width: 300)
-        .tint(ToolTheme.accent)
+        .background(Theme.cardElevated)
+        .tint(Theme.ink)
         .onAppear { focus = true }
     }
 

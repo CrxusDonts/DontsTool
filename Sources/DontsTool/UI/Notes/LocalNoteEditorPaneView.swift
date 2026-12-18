@@ -28,7 +28,7 @@ struct LocalNoteEditorPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             headerBar
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             if let trashed = previewedTrashedNote {
                 trashedPreviewView(trashed)
@@ -38,34 +38,41 @@ struct LocalNoteEditorPaneView: View {
                         .id(session.record.id)
                     if session.isTrashed {
                         VStack(spacing: 12) {
-                            Image(systemName: "trash").font(.system(size: 26)).foregroundStyle(ToolTheme.secondary)
-                            Text("便笺已移入最近删除").font(.headline)
-                            Text("正文和图片仍保存在本机，可以恢复。").font(.system(size: 12.5)).foregroundStyle(ToolTheme.secondary)
-                            Button("恢复便笺") { session.restore() }.buttonStyle(.borderedProminent)
+                            FogOrganicSwatchCard(swatch: .blush, symbol: "trash", symbolSize: 22)
+                                .frame(width: 52, height: 52)
+                            Text("便笺已移入最近删除")
+                                .font(Theme.cardTitleFont)
+                                .foregroundStyle(Theme.ink)
+                            Text("正文和图片仍保存在本机，可以恢复。")
+                                .font(Theme.rowSubtitleFont)
+                                .foregroundStyle(Theme.secondary)
+                            Button("恢复便笺") { session.restore() }
+                                .buttonStyle(FogInkButtonStyle())
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(ToolTheme.editor)
+                        .background(Theme.canvas)
                     }
                     LocalNoteEditorStateView(bridge: session.bridge, isTrashed: session.isTrashed)
                 }
 
                 if let error = session.errorMessage {
                     HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning)
-                        Text(error).font(.system(size: 12)).textSelection(.enabled)
+                        FogStatusDot(tone: .warning, size: 6.5)
+                        Text(error).font(Theme.rowSubtitleFont).textSelection(.enabled)
                         Spacer()
-                        Button("重试") { Task { await session.retry() } }.controlSize(.small)
+                        Button("重试") { Task { await session.retry() } }
+                            .buttonStyle(FogSecondaryButtonStyle(compact: true))
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(ToolTheme.toolbar)
+                    .background(Theme.OrganicSwatch.oat.softFill)
                 }
             }
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
             footerBar
         }
-        .background(ToolTheme.editor)
+        .background(Theme.canvas)
         .onAppear { titleDraft = session.record.title }
         .onChange(of: session.record.id) { _, _ in
             titleFocused = false
@@ -101,15 +108,15 @@ struct LocalNoteEditorPaneView: View {
 
             if let trashed = previewedTrashedNote {
                 Text(trashed.title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(ToolTheme.secondary)
+                    .font(Theme.windowTitleFont)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
             } else {
                 TextField("未命名便笺", text: $titleDraft)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(ToolTheme.ink)
+                    .font(Theme.windowTitleFont)
+                    .foregroundStyle(Theme.ink)
                     .focused($titleFocused)
                     .disabled(session.isTrashed)
                     .onSubmit {
@@ -124,7 +131,7 @@ struct LocalNoteEditorPaneView: View {
                 Button(action: onCreateInWorkspace) {
                     Image(systemName: "square.and.pencil")
                         .font(.system(size: 13))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .foregroundStyle(Theme.secondary)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
@@ -134,13 +141,13 @@ struct LocalNoteEditorPaneView: View {
 
             Button { state.isWindowFloating.toggle() } label: {
                 Image(systemName: state.isWindowFloating ? "pin.fill" : "pin")
-                    .font(.system(size: 12))
-                    .foregroundStyle(state.isWindowFloating ? ToolTheme.ink : ToolTheme.secondary)
+                    .font(.system(size: 12, weight: state.isWindowFloating ? .medium : .regular))
+                    .foregroundStyle(state.isWindowFloating ? Theme.onInk : Theme.secondary)
                     .frame(width: 24, height: 24)
-                    .background(state.isWindowFloating ? Theme.selection : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(state.isWindowFloating ? Theme.ink : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FogPressStyle())
             .help(state.isWindowFloating ? "取消窗口悬浮置顶" : "窗口悬浮置顶（保持在其他窗口前面）")
             .accessibilityLabel(state.isWindowFloating ? "取消窗口悬浮置顶" : "窗口悬浮置顶")
 
@@ -157,7 +164,7 @@ struct LocalNoteEditorPaneView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 13))
-                    .foregroundStyle(ToolTheme.secondary)
+                    .foregroundStyle(Theme.secondary)
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
             }
@@ -167,76 +174,86 @@ struct LocalNoteEditorPaneView: View {
             .accessibilityLabel("更多操作")
         }
         .padding(.horizontal, 14)
-        .frame(height: 40)
-        .background(ToolTheme.toolbar)
+        .frame(height: Metrics.toolTopBarHeight)
+        .background(Theme.canvas)
     }
 
     private func trashedPreviewView(_ trashed: LocalNoteRecord) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "trash")
-                    .font(.system(size: 12))
-                    .foregroundStyle(ToolTheme.secondary)
+                FogStatusDot(tone: .warning, size: 6)
                 Text("位于最近删除，可恢复到便笺列表或彻底删除。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(ToolTheme.secondary)
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
                 Spacer()
                 Button("彻底删除", role: .destructive) { onDeletePermanently(trashed.id) }
-                    .controlSize(.small)
+                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
                 Button("恢复便笺") { onRestore(trashed.id) }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    .buttonStyle(FogInkButtonStyle(compact: true))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(ToolTheme.shell)
+            .background(Theme.canvas)
 
-            ToolTheme.border.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(trashed.title)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(ToolTheme.ink)
+                        .font(.system(size: 20, weight: .regular))
+                        .foregroundStyle(Theme.ink)
                     Text(trashed.content.plainText.isEmpty ? "空白便笺" : trashed.content.plainText)
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .font(Theme.bodyFont)
+                        .foregroundStyle(Theme.text)
                         .lineSpacing(5)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(24)
+                .frame(maxWidth: 768, alignment: .leading)
+                .fogSurface(cornerRadius: Metrics.paneCornerRadius, showsShadow: false)
+                .padding(16)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ToolTheme.editor)
+            .background(Theme.canvas)
         }
     }
 
     private var footerBar: some View {
         HStack(spacing: 6) {
+            Text("// notes")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+            Text("·")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
             if let trashed = previewedTrashedNote {
                 Text("最近删除预览")
                 Spacer()
                 Text("\(trashed.content.plainText.count) 字符")
+                    .monospacedDigit()
             } else {
-                Image(systemName: session.errorMessage == nil ? "checkmark.circle" : "exclamationmark.circle")
-                    .font(.system(size: 10.5))
+                FogStatusDot(tone: session.errorMessage == nil ? .ready : .warning, size: 5.5)
                 Text(session.status)
                 Spacer()
                 Text("\(session.draft.plainText.count) 字符")
+                    .monospacedDigit()
             }
             Text("·").foregroundStyle(Theme.tertiary)
             Button(action: onToggleSidebar) {
-                Text(state.isSidebarVisible ? "⌘\\ 悬浮模式" : "⌘\\ 展开列表")
+                HStack(spacing: 4) {
+                    FogKeyCap("⌘\\")
+                    Text(state.isSidebarVisible ? "悬浮模式" : "展开列表")
+                }
             }
             .buttonStyle(.plain)
             .keyboardShortcut("\\", modifiers: .command)
         }
-        .font(.system(size: 11))
-        .foregroundStyle(ToolTheme.secondary)
+        .font(Theme.monoCaptionFont)
+        .foregroundStyle(Theme.secondary)
         .padding(.horizontal, 14)
         .frame(height: 26)
-        .background(ToolTheme.shell)
+        .background(Theme.canvas)
     }
 
     private func commitTitle() {
@@ -260,14 +277,15 @@ private struct LocalNoteEditorStateView: View {
             case .loading:
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(ToolTheme.editor)
+                    .background(Theme.canvas)
             case .failed(let message):
                 VStack(spacing: 12) {
-                    Text(message).font(.system(size: 13)).foregroundStyle(ToolTheme.secondary)
+                    Text(message).font(Theme.bodyFont).foregroundStyle(Theme.secondary)
                     Button("重新加载编辑器") { bridge.reload() }
+                        .buttonStyle(FogSecondaryButtonStyle())
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(ToolTheme.editor)
+                .background(Theme.canvas)
             case .ready:
                 EmptyView()
             }

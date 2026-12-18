@@ -51,23 +51,24 @@ struct QuickAIWindowView: View {
                         }
                     }
                 )
-                .frame(width: 224)
+                .frame(width: Metrics.workspaceSidebarWidth)
 
-                ToolTheme.border.frame(width: 0.5)
+                Theme.hairline.frame(width: 0.5)
             }
 
             VStack(spacing: 0) {
                 headerBar
-                ToolTheme.border.frame(height: 0.5)
+                Theme.hairline.frame(height: 0.5)
                 conversationBody
-                ToolTheme.border.frame(height: 0.5)
+                Theme.hairline.frame(height: 0.5)
                 composerBar
             }
-            .background(ToolTheme.editor)
+            .background(Theme.canvas)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(ToolTheme.editor)
-        .foregroundStyle(ToolTheme.ink)
+        .background(Theme.canvas)
+        .foregroundStyle(Theme.ink)
+        .tint(Theme.ink)
     }
 
     // MARK: - Unified 40pt Traffic-Light-Aligned Header
@@ -91,44 +92,32 @@ struct QuickAIWindowView: View {
                 }
             }
 
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 Text(session.title.isEmpty ? "AI 快问" : session.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ToolTheme.ink)
+                    .font(Theme.windowTitleFont)
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 if session.isConfigured {
                     HStack(spacing: 5) {
-                        Circle()
-                            .fill(Theme.success)
-                            .frame(width: 5, height: 5)
+                        FogStatusDot(tone: .ready, size: 5.5)
                         Text(session.activeModelDisplay)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(ToolTheme.secondary)
+                            .font(Theme.monoCaptionFont)
+                            .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2.5)
-                    .background(Theme.controlFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .background(Theme.pillIdleFill, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
                     .help(session.activeModelDisplay)
                 } else {
                     Button(action: onOpenSettings) {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(Theme.warning)
-                                .frame(width: 5, height: 5)
-                            Text("未配置模型")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Theme.warning)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2.5)
-                        .background(Theme.warning.opacity(0.12), in: Capsule())
+                        FogPillBadge("未配置模型", style: .statusWarning, compact: true, showsStatusDot: true)
                     }
-                    .buttonStyle(.plain)
-                    .help("打开「设置 → 模型服务」配置大模型")
+                    .buttonStyle(FogPressStyle())
+                    .help("打开「设置 → AI 与翻译」配置大模型")
                 }
             }
 
@@ -160,8 +149,8 @@ struct QuickAIWindowView: View {
         }
         .padding(.leading, windowState.isSidebarVisible ? 14 : 0)
         .padding(.trailing, 12)
-        .frame(height: 40)
-        .background(ToolTheme.shell)
+        .frame(height: Metrics.toolTopBarHeight)
+        .background(Theme.canvas)
     }
 
     private func headerIconButton(
@@ -172,16 +161,16 @@ struct QuickAIWindowView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 12.5, weight: .regular))
-                .foregroundStyle(isActive ? ToolTheme.accent : ToolTheme.secondary)
+                .font(.system(size: 12.5, weight: isActive ? .medium : .regular))
+                .foregroundStyle(isActive ? Theme.onInk : Theme.secondary)
                 .frame(width: 26, height: 26)
                 .background(
-                    isActive ? Theme.accentFill : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 6)
+                    isActive ? Theme.ink : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
         .help(help)
     }
 
@@ -248,45 +237,44 @@ struct QuickAIWindowView: View {
     private var unconfiguredPlaceholder: some View {
         VStack(spacing: 14) {
             Spacer()
-            VStack(spacing: 10) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 11))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 11)
-                            .strokeBorder(Theme.accentBorder, lineWidth: 0.6)
-                    )
+            FogCardStack(cornerRadius: Metrics.paneCornerRadius, backLabels: ["// quick_ai"], showsShadow: true) {
+                VStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: Metrics.organicInsetRadius, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Theme.OrganicSwatch.sage.gradientStart, Theme.OrganicSwatch.mist.gradientEnd],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: Metrics.organicInsetRadius, style: .continuous)
+                                    .strokeBorder(Theme.cardBorder, lineWidth: 0.75)
+                            )
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 26, weight: .regular))
+                            .foregroundStyle(Theme.OrganicSwatch.sage.symbolForeground)
+                    }
+                    .frame(height: 64)
 
-                Text("尚未配置模型服务")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
+                    Text("尚未配置模型服务")
+                        .font(Theme.cardTitleFont)
+                        .foregroundStyle(Theme.ink)
 
-                Text("请在「设置 → 模型服务」添加模型配置并填写 API 密钥。\n支持 OpenAI Responses、Gemini 原生与 OpenAI Chat Completions 三种接口格式，并可按功能或插件分别绑定模型。")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .frame(maxWidth: 420)
+                    Text("请在「设置 → AI 与翻译」添加模型配置并填写 API 密钥。\n支持 OpenAI Responses、Gemini 原生与 OpenAI Chat Completions 三种接口格式，并可按功能或插件分别绑定模型。")
+                        .font(Theme.rowSubtitleFont)
+                        .foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(3)
 
-                Button(action: onOpenSettings) {
-                    Text("打开模型服务设置")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
+                    Button("前往模型服务设置", action: onOpenSettings)
+                        .buttonStyle(FogInkButtonStyle())
+                        .padding(.top, 2)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 4)
+                .padding(20)
+                .frame(maxWidth: 420)
             }
-            .padding(24)
-            .background(Theme.glassCardFill, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(Theme.glassCardBorder, lineWidth: 0.6)
-            )
             Spacer()
         }
         .padding(20)
@@ -300,12 +288,22 @@ struct QuickAIWindowView: View {
                 systemPromptBanner(systemPrompt)
                     .frame(maxWidth: 480)
             }
+            FogOrganicSwatchCard(swatch: .sage, symbol: "sparkles", symbolSize: 22)
+                .frame(width: 48, height: 48)
             Text("输入问题后按 ↵ 发送，⇧↵ 换行，⌘V 可直接粘贴截图")
-                .font(.system(size: 13))
+                .font(Theme.bodyFont)
                 .foregroundStyle(Theme.secondary)
-            Text("当前使用 \(session.activeModelDisplay) · 对话自动保存在本机")
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.tertiary)
+            HStack(spacing: 6) {
+                Text("// \(session.activeModelDisplay)")
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.tertiary)
+                Text("·")
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.tertiary)
+                Text("local_history")
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.tertiary)
+            }
             Spacer()
         }
         .padding(20)
@@ -314,21 +312,20 @@ struct QuickAIWindowView: View {
 
     private var unconfiguredInlineBanner: some View {
         HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.warning)
-            Text("尚未完成模型服务配置，请先在「设置 → 模型服务」填写接口地址、模型和 API 密钥。")
-                .font(.system(size: 12))
+            FogStatusDot(tone: .warning, size: 6.5)
+            Text("尚未完成模型服务配置，请先在「设置 → AI 与翻译」填写接口地址、模型和 API 密钥。")
+                .font(Theme.rowSubtitleFont)
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            SettingsButton(title: "前往设置", action: onOpenSettings)
+            Button("前往设置", action: onOpenSettings)
+                .buttonStyle(FogSecondaryButtonStyle(compact: true))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(Theme.warning.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+        .background(Theme.OrganicSwatch.oat.softFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 9)
-                .strokeBorder(Theme.warning.opacity(0.32), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.75)
         )
     }
 
@@ -339,26 +336,26 @@ struct QuickAIWindowView: View {
                 .foregroundStyle(Theme.tertiary)
                 .padding(.top, 2)
             Text("系统提示词：\(prompt)")
-                .font(.system(size: 11.5))
+                .font(Theme.rowSubtitleFont)
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(2)
                 .help(prompt)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.controlFill.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.fogDeep.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Theme.controlBorder, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Theme.hairline, lineWidth: 0.75)
         )
     }
 
     private func userMessageCard(_ message: QuickAIMessage) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("你")
-                    .font(.system(size: 11, weight: .semibold))
+                Text("// you")
+                    .font(Theme.monoCaptionFont)
                     .foregroundStyle(Theme.secondary)
                 Spacer()
                 copyButton(for: message, label: "复制")
@@ -372,8 +369,8 @@ struct QuickAIWindowView: View {
                                     .resizable()
                                     .scaledToFill()
                                     .frame(width: 112, height: 76)
-                                    .clipShape(RoundedRectangle(cornerRadius: 7))
-                                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.cardBorder, lineWidth: 0.75))
                                     .help(image.sizeSummary)
                             }
                         }
@@ -382,36 +379,34 @@ struct QuickAIWindowView: View {
             }
             if !message.content.isEmpty {
                 Text(message.content)
-                    .font(.system(size: 13))
+                    .font(Theme.bodyFont)
                     .foregroundStyle(Theme.ink)
-                    .lineSpacing(3)
+                    .lineSpacing(3.5)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 10)
-        .background(Theme.accentFill.opacity(0.65), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(Theme.OrganicSwatch.mist.softFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Theme.accentBorder.opacity(0.7), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 1)
         )
     }
 
     private func assistantMessageCard(_ message: QuickAIMessage, isLastAssistant: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                Text("AI")
-                    .font(.system(size: 11, weight: .semibold))
+                FogStatusDot(tone: message.isStreaming ? .ready : .neutral, size: 5.5)
+                Text("// ai")
+                    .font(Theme.monoCaptionFont)
                     .foregroundStyle(Theme.secondary)
                 if message.isStreaming {
                     ProgressView()
                         .controlSize(.mini)
-                    Text("正在生成…")
-                        .font(.system(size: 10.5))
+                    Text("streaming…")
+                        .font(Theme.monoCaptionFont)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
@@ -426,14 +421,14 @@ struct QuickAIWindowView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 10.5))
                             Text("重试")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(Theme.monoCaptionFont)
                         }
                         .foregroundStyle(Theme.secondary)
-                        .padding(.horizontal, 7)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                        .background(Theme.controlFill, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FogPressStyle())
                     .help("重新生成这条回答")
                 }
             }
@@ -442,34 +437,28 @@ struct QuickAIWindowView: View {
                 QuickAIMarkdownView(text: message.content)
             } else if message.isStreaming {
                 Text("正在等待模型响应…")
-                    .font(.system(size: 12.5))
+                    .font(Theme.bodyFont)
                     .foregroundStyle(Theme.tertiary)
             }
 
             if let errorMessage = message.errorMessage, !errorMessage.isEmpty {
                 HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.warning)
-                        .padding(.top, 1)
+                    FogStatusDot(tone: .warning, size: 6)
+                        .padding(.top, 5)
                     Text(errorMessage)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.warning)
+                        .font(Theme.rowSubtitleFont)
+                        .foregroundStyle(Theme.statusWarning)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(Theme.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Theme.statusWarning.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
-        .background(ToolTheme.toolbar, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(ToolTheme.border, lineWidth: 0.5)
-        )
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .fogSurface(cornerRadius: 12, showsShadow: false)
     }
 
     private func copyButton(for message: QuickAIMessage, label: String) -> some View {
@@ -489,14 +478,14 @@ struct QuickAIWindowView: View {
                 Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 10.5))
                 Text(isCopied ? "已复制" : label)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(Theme.monoCaptionFont)
             }
-            .foregroundStyle(isCopied ? Theme.success : Theme.secondary)
-            .padding(.horizontal, 7)
+            .foregroundStyle(isCopied ? Theme.statusReady : Theme.secondary)
+            .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+            .background(isCopied ? Theme.statusReady.opacity(0.12) : Theme.controlFill, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
     }
 
     // MARK: - Composer Bar
@@ -513,15 +502,15 @@ struct QuickAIWindowView: View {
                                         .resizable()
                                         .scaledToFill()
                                         .frame(width: 68, height: 48)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.cardBorder, lineWidth: 0.75))
                                 }
                                 Button {
                                     session.removeDraftImage(id: image.id)
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.system(size: 13))
-                                        .foregroundStyle(ToolTheme.ink, ToolTheme.shell)
+                                        .foregroundStyle(Theme.ink, Theme.canvas)
                                 }
                                 .buttonStyle(.plain)
                                 .offset(x: 5, y: -5)
@@ -538,9 +527,9 @@ struct QuickAIWindowView: View {
                 ZStack(alignment: .topLeading) {
                     if session.draftPrompt.isEmpty {
                         Text(session.messages.isEmpty ? "输入你的问题…（Enter 发送，Shift+Enter 换行）" : "继续追问…（Enter 发送，Shift+Enter 换行）")
-                            .font(.system(size: 13.5))
+                            .font(Theme.bodyFont)
                             .foregroundStyle(Theme.tertiary)
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 10)
                             .padding(.vertical, 8)
                             .allowsHitTesting(false)
                     }
@@ -571,11 +560,7 @@ struct QuickAIWindowView: View {
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .background(ToolTheme.toolbar, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9)
-                        .strokeBorder(ToolTheme.border, lineWidth: 0.6)
-                )
+                .fogSurface(cornerRadius: 12, showsShadow: false)
 
                 Menu {
                     Button("粘贴剪贴板截图 (⌘V)") {
@@ -589,17 +574,14 @@ struct QuickAIWindowView: View {
                 } label: {
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(ToolTheme.secondary)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
-                .tint(ToolTheme.secondary)
+                .tint(Theme.secondary)
                 .frame(width: 34, height: 34)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(ToolTheme.border, lineWidth: 0.6)
-                )
+                .background(Theme.pillIdleFill, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
                 .fixedSize()
                 .help("添加图片（粘贴剪贴板截图或从文件选择）")
 
@@ -607,22 +589,15 @@ struct QuickAIWindowView: View {
                     Button {
                         session.stopStreaming()
                     } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 5) {
                             Image(systemName: "stop.fill")
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 10))
                             Text("停止生成")
-                                .font(.system(size: 12, weight: .medium))
+                            FogKeyCap("esc")
                         }
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 11)
-                        .frame(height: 34)
-                        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(Theme.controlBorder, lineWidth: 0.6)
-                        )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
+                    .frame(height: 34)
                     .help("停止流式生成（Esc）")
                 } else {
                     let canSend = !session.draftPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !session.draftImages.isEmpty
@@ -630,35 +605,35 @@ struct QuickAIWindowView: View {
                         session.sendDraft()
                     } label: {
                         Image(systemName: "arrow.up")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Theme.onAccent)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.onInk)
                             .frame(width: 34, height: 34)
                             .background(
-                                canSend ? Theme.accent : Theme.accent.opacity(0.35),
-                                in: RoundedRectangle(cornerRadius: 8)
+                                canSend ? Theme.ink : Theme.ink.opacity(0.32),
+                                in: Circle()
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FogPressStyle())
                     .disabled(!canSend)
                     .help("发送提问（↵）")
                 }
             }
 
             HStack(spacing: 6) {
-                Text("DontsTool AI")
-                    .font(Theme.footerFont.weight(.medium))
+                Text("// dontstool ai")
+                    .font(Theme.monoCaptionFont)
                     .foregroundStyle(Theme.tertiary)
                 Spacer()
                 composerHint(key: "↵", label: "发送")
-                Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
+                Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
                 composerHint(key: "⌘V", label: "贴图")
-                Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
+                Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
                 composerHint(key: "⇧↵", label: "换行")
-                Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
+                Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
                 composerHint(key: "esc", label: session.isStreaming ? "停止" : "关闭")
-                Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
+                Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
                 composerHint(key: "⌘N", label: "新窗口")
-                Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
+                Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
                 Button(action: onToggleSidebar) {
                     composerHint(key: "⌘\\", label: "历史")
                 }
@@ -669,7 +644,7 @@ struct QuickAIWindowView: View {
         .padding(.horizontal, 14)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(ToolTheme.shell)
+        .background(Theme.canvas)
     }
 
     private func chooseImageFileForComposer() {
@@ -689,9 +664,9 @@ struct QuickAIWindowView: View {
 
     private func composerHint(key: String, label: String) -> some View {
         HStack(spacing: 4) {
-            KeyCap(text: key)
+            FogKeyCap(key)
             Text(label)
-                .font(Theme.footerFont)
+                .font(Theme.monoCaptionFont)
                 .foregroundStyle(Theme.tertiary)
         }
     }

@@ -19,46 +19,46 @@ struct ToolQuietButton: View {
                 }
                 if !title.isEmpty {
                     Text(title)
-                        .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                 }
             }
             .foregroundStyle(foregroundColor)
-            .padding(.horizontal, title.isEmpty ? 7 : 9)
+            .padding(.horizontal, title.isEmpty ? 7 : 10)
             .frame(height: 26)
-            .background(backgroundColor, in: RoundedRectangle(cornerRadius: 6))
+            .background(backgroundColor, in: Capsule())
             .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(borderColor, lineWidth: 0.5)
+                Capsule()
+                    .strokeBorder(borderColor, lineWidth: 0.75)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
         .disabled(disabled)
         .onHover { hovering = $0 }
     }
 
     private var foregroundColor: Color {
-        if disabled { return Theme.tertiary }
-        if active { return ToolTheme.accent }
-        return hovering ? ToolTheme.ink : ToolTheme.secondary
+        if disabled { return Theme.quaternary }
+        if active { return Theme.onInk }
+        return hovering ? Theme.ink : Theme.secondary
     }
 
     private var backgroundColor: Color {
-        if active { return Theme.accentFill }
-        if hovering && !disabled { return Theme.controlFill }
-        return Color.clear
+        if active { return Theme.ink }
+        if hovering && !disabled { return Theme.rowHover }
+        return Theme.pillIdleFill.opacity(0.65)
     }
 
     private var borderColor: Color {
-        if active { return Theme.accentBorder }
+        if active { return .clear }
         if hovering && !disabled { return Theme.controlBorder }
-        return Color.clear
+        return Theme.cardBorder
     }
 }
 
 struct ToolToolbarDivider: View {
     var body: some View {
-        ToolTheme.border
-            .frame(width: 1, height: 15)
+        Theme.hairline
+            .frame(width: 1, height: 14)
             .padding(.horizontal, 2)
     }
 }
@@ -77,65 +77,20 @@ struct JSONStatusPill: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
+        let badgeStyle: FogPillBadge.Style = switch tone {
+        case .neutral: .fog
+        case .valid: .statusReady
+        case .warning: .statusWarning
+        case .error: .statusError
+        }
+        let pill = FogPillBadge(text, style: badgeStyle, compact: true, showsStatusDot: true)
         Group {
             if let action, clickable {
-                Button(action: action) { pillContent }
-                    .buttonStyle(.plain)
+                Button(action: action) { pill }
+                    .buttonStyle(FogPressStyle())
             } else {
-                pillContent
+                pill
             }
-        }
-    }
-
-    private var pillContent: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(tintColor)
-                .frame(width: 6, height: 6)
-            Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(textColor)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 9)
-        .frame(height: 22)
-        .background(backgroundColor, in: Capsule())
-        .overlay(Capsule().strokeBorder(borderColor, lineWidth: 0.5))
-    }
-
-    private var tintColor: Color {
-        switch tone {
-        case .neutral: Theme.tertiary
-        case .valid: Theme.success
-        case .warning: Theme.warning
-        case .error: ToolTheme.diffRemoved
-        }
-    }
-
-    private var textColor: Color {
-        switch tone {
-        case .neutral: ToolTheme.secondary
-        case .valid: Theme.success
-        case .warning: Theme.warning
-        case .error: ToolTheme.diffRemoved
-        }
-    }
-
-    private var backgroundColor: Color {
-        switch tone {
-        case .neutral: Theme.controlFill
-        case .valid: Theme.success.opacity(0.11)
-        case .warning: Theme.warning.opacity(0.12)
-        case .error: ToolTheme.diffRemoved.opacity(0.12)
-        }
-    }
-
-    private var borderColor: Color {
-        switch tone {
-        case .neutral: ToolTheme.border
-        case .valid: Theme.success.opacity(0.28)
-        case .warning: Theme.warning.opacity(0.32)
-        case .error: ToolTheme.diffRemoved.opacity(0.32)
         }
     }
 }
@@ -152,14 +107,14 @@ struct JSONBreadcrumbBar: View {
                 HStack(spacing: 4) {
                     if segments.isEmpty {
                         Text("$")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(Theme.monoCaptionFont)
                             .foregroundStyle(Theme.tertiary)
                             .padding(.horizontal, 6)
                     } else {
                         ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
                             if index > 0 {
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .font(.system(size: 8.5, weight: .medium))
                                     .foregroundStyle(Theme.tertiary)
                             }
                             let isLast = index == segments.count - 1
@@ -167,17 +122,17 @@ struct JSONBreadcrumbBar: View {
                                 onSelectSegment(segment)
                             } label: {
                                 Text(segment.label)
-                                    .font(.system(size: 11, weight: isLast ? .semibold : .regular, design: .monospaced))
-                                    .foregroundStyle(isLast ? ToolTheme.foldCollapsedText : ToolTheme.secondary)
-                                    .padding(.horizontal, 6)
+                                    .font(.system(size: 11, weight: isLast ? .medium : .regular, design: .monospaced))
+                                    .foregroundStyle(isLast ? Theme.ink : Theme.secondary)
+                                    .padding(.horizontal, 7)
                                     .padding(.vertical, 2.5)
                                     .background(
-                                        isLast ? Theme.accentFill : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 4.5)
+                                        isLast ? Theme.fogDeep : Color.clear,
+                                        in: Capsule()
                                     )
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: 4.5)
-                                            .strokeBorder(isLast ? Theme.accentBorder : Color.clear, lineWidth: 0.5)
+                                        Capsule()
+                                            .strokeBorder(isLast ? Theme.cardBorder : Color.clear, lineWidth: 0.5)
                                     )
                             }
                             .buttonStyle(.plain)
@@ -194,17 +149,18 @@ struct JSONBreadcrumbBar: View {
                     onCopyPath(fullPath)
                 } label: {
                     Label("复制路径", systemImage: "doc.on.doc")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(ToolTheme.secondary)
-                        .padding(.horizontal, 7)
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(Theme.secondary)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                        .background(Theme.controlFill, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.5))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FogPressStyle())
                 .help("复制当前 JSONPath：\(fullPath)")
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: 28)
         .background(ToolTheme.gutter)
     }

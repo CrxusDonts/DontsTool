@@ -96,28 +96,42 @@ struct ToolWorkspaceView: View {
 
             if session.pendingRequest != nil {
                 HStack(spacing: 10) {
-                    Text("启动器带来了新内容，是否替换当前输入？").font(.system(size: 12))
+                    FogStatusDot(tone: .warning, size: 6.5)
+                    Text("启动器带来了新内容，是否替换当前输入？")
+                        .font(Theme.rowSubtitleFont)
+                        .foregroundStyle(Theme.ink)
                     Spacer()
                     Button("保留当前内容") { session.resolvePending(useNew: false) }
-                    Button("使用新内容") { session.resolvePending(useNew: true) }.buttonStyle(.borderedProminent)
+                        .buttonStyle(FogSecondaryButtonStyle(compact: true))
+                    Button("使用新内容") { session.resolvePending(useNew: true) }
+                        .buttonStyle(FogInkButtonStyle(compact: true))
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(ToolTheme.selection)
+                .padding(.vertical, 8)
+                .background(Theme.OrganicSwatch.oat.softFill)
                 ToolTheme.border.frame(height: 0.5)
             }
 
             if let error = session.errorMessage, session.kind != .timestamp {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
-                    Text(error).font(.system(size: 12)).textSelection(.enabled)
+                HStack(alignment: .center, spacing: 8) {
+                    FogStatusDot(tone: .warning, size: 6.5)
+                    Text(error)
+                        .font(Theme.rowSubtitleFont)
+                        .foregroundStyle(Theme.ink)
+                        .textSelection(.enabled)
                     Spacer(minLength: 4)
-                    if session.errorRange != nil { Button("定位错误") { locateError() }.controlSize(.small) }
-                    if session.kind == .translation { Button("打开设置", action: onOpenSettings).controlSize(.small) }
+                    if session.errorRange != nil {
+                        Button("定位错误") { locateError() }
+                            .buttonStyle(FogSecondaryButtonStyle(compact: true))
+                    }
+                    if session.kind == .translation {
+                        Button("打开设置", action: onOpenSettings)
+                            .buttonStyle(FogSecondaryButtonStyle(compact: true))
+                    }
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(Theme.warning.opacity(0.08))
+                .padding(.vertical, 8)
+                .background(Theme.statusWarning.opacity(0.09))
                 ToolTheme.border.frame(height: 0.5)
             }
 
@@ -288,7 +302,7 @@ struct ToolWorkspaceView: View {
             }
         }
         .padding(.trailing, 12)
-        .frame(height: 40)
+        .frame(height: Metrics.toolTopBarHeight)
         .background(ToolTheme.shell)
     }
 
@@ -296,24 +310,26 @@ struct ToolWorkspaceView: View {
     private var jsonUnifiedHeaderContent: some View {
         HStack(spacing: 8) {
             Text(document.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(Theme.windowTitleFont)
                 .foregroundStyle(ToolTheme.ink)
                 .lineLimit(1)
             jsonTopStatusPill
         }
         .frame(maxWidth: .infinity, alignment: .leading)
 
-        Picker("工作模式", selection: $jsonViewMode) {
-            Text("代码").tag(JSONViewMode.code)
-            Text("树形").tag(JSONViewMode.tree)
-            Text("对比").tag(JSONViewMode.compare)
+        FogSegmentedControl(
+            options: [JSONViewMode.code, .tree, .compare],
+            selection: $jsonViewMode
+        ) { mode, _ in
+            let label: String = switch mode {
+            case .code: "代码"
+            case .tree: "树形"
+            case .compare: "对比"
+            }
+            Text(label)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.small)
-        .frame(width: 184)
 
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             if jsonViewMode == .code {
                 ToolQuietButton(
                     title: "大纲",
@@ -332,17 +348,16 @@ struct ToolWorkspaceView: View {
     @ViewBuilder
     private var timestampUnifiedHeaderContent: some View {
         Text(document.title == "未命名 时间戳转换" || document.title.hasPrefix("未命名") ? "时间戳转换" : document.title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(Theme.windowTitleFont)
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
-        Picker("输入单位", selection: $session.unit) {
-            ForEach(TimestampUnit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        FogSegmentedControl(
+            options: TimestampUnit.allCases,
+            selection: $session.unit
+        ) { unit, _ in
+            Text(unit.rawValue)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.small)
-        .frame(width: 186)
 
         Spacer(minLength: 8)
 
@@ -369,21 +384,21 @@ struct ToolWorkspaceView: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Text(ToolTimestampStudioView.timeZoneTitle(for: session.resolvedTimeZone))
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(Theme.capsuleFont)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9, weight: .medium))
             }
-            .foregroundStyle(ToolTheme.secondary)
-            .padding(.horizontal, 9)
+            .foregroundStyle(ToolTheme.ink)
+            .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            .background(Theme.pillIdleFill, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .tint(ToolTheme.secondary)
+        .tint(ToolTheme.ink)
         .fixedSize()
         .help("切换目标展示与解析时区")
 
@@ -393,21 +408,19 @@ struct ToolWorkspaceView: View {
     @ViewBuilder
     private var codecUnifiedHeaderContent: some View {
         Text(session.kind.title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(Theme.windowTitleFont)
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
         Spacer(minLength: 8)
 
         HStack(spacing: 8) {
-            Picker("方向", selection: $session.mode) {
-                Text("编码").tag("encode")
-                Text("解码").tag("decode")
+            FogSegmentedControl(
+                options: ["encode", "decode"],
+                selection: $session.mode
+            ) { mode, _ in
+                Text(mode == "decode" ? "解码" : "编码")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .frame(width: 112)
 
             if session.kind == .base64 {
                 headerTogglePill("URL-Safe", isOn: $session.urlSafe)
@@ -418,18 +431,10 @@ struct ToolWorkspaceView: View {
 
         Spacer(minLength: 8)
 
-        HStack(spacing: 4) {
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(codecLiveError == nil ? Theme.success : Theme.warning)
-                    .frame(width: 5.5, height: 5.5)
-                Text("实时转换")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ToolTheme.secondary)
+        HStack(spacing: 6) {
+            if codecLiveError != nil {
+                FogPillBadge("格式有误", style: .statusWarning, compact: true, showsStatusDot: true)
             }
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(Theme.controlFill, in: Capsule())
 
             ToolQuietButton(
                 title: "互换",
@@ -448,12 +453,12 @@ struct ToolWorkspaceView: View {
     @ViewBuilder
     private var hashUnifiedHeaderContent: some View {
         Text(session.kind.title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(Theme.windowTitleFont)
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
-        Text("MD5 · SHA-1 · SHA-256 · SHA-512")
-            .font(.system(size: 11, design: .monospaced))
+        Text("md5 · sha1 · sha256 · sha512")
+            .font(Theme.monoCaptionFont)
             .foregroundStyle(Theme.tertiary)
             .lineLimit(1)
 
@@ -466,45 +471,23 @@ struct ToolWorkspaceView: View {
     @ViewBuilder
     private var uuidUnifiedHeaderContent: some View {
         Text(session.kind.title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(Theme.windowTitleFont)
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
-        Spacer(minLength: 8)
-
-        HStack(spacing: 6) {
-            Text("数量")
-                .font(.system(size: 11.5))
-                .foregroundStyle(ToolTheme.secondary)
-            TextField("1–1000", text: $session.uuidCount)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .multilineTextAlignment(.center)
-                .frame(width: 44, height: 24)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(ToolTheme.border, lineWidth: 0.5))
-                .onSubmit { draftEditor.run() }
-                .accessibilityLabel("UUID 数量")
-
-            headerTogglePill("大写", isOn: Binding(
-                get: { session.uppercase },
-                set: { session.uppercase = $0; draftEditor.run() }
-            ))
-            headerTogglePill("连字符", isOn: Binding(
-                get: { session.hyphens },
-                set: { session.hyphens = $0; draftEditor.run() }
-            ))
-        }
+        Text("// uuid_v4")
+            .font(Theme.monoCaptionFont)
+            .foregroundStyle(Theme.tertiary)
 
         Spacer(minLength: 8)
 
-        ToolQuietButton(title: "复制全部", systemImage: "doc.on.doc", disabled: !session.canCopy) {
+        Button {
             copy(session.output)
+        } label: {
+            Label("复制全部", systemImage: "doc.on.doc")
         }
-        Button("重新生成") { draftEditor.run() }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .keyboardShortcut(.return, modifiers: .command)
+        .buttonStyle(FogSecondaryButtonStyle(compact: true))
+        .disabled(!session.canCopy)
 
         topBarWindowIcons
     }
@@ -512,7 +495,7 @@ struct ToolWorkspaceView: View {
     @ViewBuilder
     private var translationUnifiedHeaderContent: some View {
         Text(session.kind.title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(Theme.windowTitleFont)
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
@@ -535,39 +518,49 @@ struct ToolWorkspaceView: View {
         Spacer(minLength: 8)
 
         ToolQuietButton(title: "模型服务", systemImage: "slider.horizontal.3", action: onOpenSettings)
-        ToolQuietButton(title: "网页翻译", systemImage: "globe") { openWebTranslation() }
+        ToolQuietButton(title: "", systemImage: "globe") { openWebTranslation() }
+            .help("在浏览器中打开网页翻译")
+            .accessibilityLabel("网页翻译")
 
         if session.isRunning {
             ProgressView().controlSize(.small)
-            Button("取消") { session.cancel() }.controlSize(.small)
+            Button("取消") { session.cancel() }
+                .buttonStyle(FogSecondaryButtonStyle(compact: true))
         } else {
-            Button("翻译") { draftEditor.run() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .keyboardShortcut(.return, modifiers: .command)
+            Button {
+                draftEditor.run()
+            } label: {
+                HStack(spacing: 5) {
+                    Text("翻译")
+                    FogKeyCap("⌘↩", inverted: true)
+                }
+            }
+            .buttonStyle(FogInkButtonStyle(compact: true))
+            .keyboardShortcut(.return, modifiers: .command)
         }
 
         topBarWindowIcons
     }
 
     private func headerTogglePill(_ title: String, isOn: Binding<Bool>) -> some View {
-        Button {
+        let active = isOn.wrappedValue
+        return Button {
             isOn.wrappedValue.toggle()
         } label: {
             HStack(spacing: 5) {
                 Circle()
-                    .fill(isOn.wrappedValue ? ToolTheme.accent : Theme.tertiary.opacity(0.6))
+                    .fill(active ? Theme.statusReady : Theme.tertiary.opacity(0.6))
                     .frame(width: 5.5, height: 5.5)
                 Text(title)
-                    .font(.system(size: 11.5, weight: isOn.wrappedValue ? .semibold : .medium))
+                    .font(Theme.capsuleFont)
             }
-            .foregroundStyle(isOn.wrappedValue ? ToolTheme.accent : ToolTheme.secondary)
-            .padding(.horizontal, 9)
+            .foregroundStyle(active ? ToolTheme.ink : ToolTheme.secondary)
+            .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(isOn.wrappedValue ? Theme.accentFill : Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isOn.wrappedValue ? Theme.accentBorder : ToolTheme.border, lineWidth: 0.5))
+            .background(active ? Theme.fogDeep : Theme.pillIdleFill, in: Capsule())
+            .overlay(Capsule().strokeBorder(active ? Theme.controlBorder : Theme.cardBorder, lineWidth: 0.75))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
     }
 
     @ViewBuilder
@@ -595,13 +588,13 @@ struct ToolWorkspaceView: View {
             document.isPinned.toggle()
         } label: {
             Image(systemName: document.isPinned ? "pin.fill" : "pin")
-                .font(.system(size: 12.5, weight: .regular))
-                .foregroundStyle(document.isPinned ? ToolTheme.accent : ToolTheme.secondary)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(document.isPinned ? Theme.onInk : ToolTheme.secondary)
                 .frame(width: 26, height: 26)
-                .background(document.isPinned ? Theme.accentFill : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(document.isPinned ? Theme.ink : Color.clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
         .help(document.isPinned ? "取消窗口置顶" : "置顶窗口")
         .accessibilityLabel(document.isPinned ? "取消置顶" : "置顶窗口")
         .accessibilityValue(document.isPinned ? "已开启" : "已关闭")
@@ -674,16 +667,23 @@ struct ToolWorkspaceView: View {
             if session.isRunning {
                 ProgressView().controlSize(.small)
                 Button("取消") { session.cancel() }
+                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
             } else if session.comparing {
-                Button(session.primaryTitle) { draftEditor.run() }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(ToolTheme.onAccent)
-                    .keyboardShortcut(.return, modifiers: .command)
+                Button {
+                    draftEditor.run()
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(session.primaryTitle)
+                        FogKeyCap("⌘↩", inverted: true)
+                    }
+                }
+                .buttonStyle(FogInkButtonStyle(compact: true))
+                .keyboardShortcut(.return, modifiers: .command)
             }
         }
         .controlSize(.small)
         .padding(.horizontal, 14)
-        .frame(height: 36)
+        .frame(height: Metrics.toolSubBarHeight)
         .background(ToolTheme.toolbar)
     }
 
@@ -734,22 +734,22 @@ struct ToolWorkspaceView: View {
                         codeFoldCommand = EditorFoldCommand(action: .expandAll)
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "square.stack.3d.up")
-                            .font(.system(size: 10.5))
-                        Text("按层级")
-                            .font(.system(size: 11.5, weight: .medium))
+                        HStack(spacing: 4) {
+                            Image(systemName: "square.stack.3d.up")
+                                .font(.system(size: 10.5))
+                            Text("按层级")
+                                .font(Theme.capsuleFont)
+                        }
+                        .foregroundStyle(ToolTheme.ink)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Theme.pillIdleFill.opacity(0.65), in: Capsule())
+                        .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
                     }
-                    .foregroundStyle(ToolTheme.secondary)
-                    .padding(.horizontal, 9)
-                    .frame(height: 26)
-                    .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .tint(ToolTheme.secondary)
-                .fixedSize()
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .tint(ToolTheme.ink)
+                    .fixedSize()
             }
         }
     }
@@ -779,17 +779,17 @@ struct ToolWorkspaceView: View {
                     Image(systemName: "arrow.left.arrow.right")
                         .font(.system(size: 10.5, weight: .medium))
                     Text("送入对比")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(Theme.capsuleFont)
                 }
-                .foregroundStyle(ToolTheme.secondary)
-                .padding(.horizontal, 9)
+                .foregroundStyle(ToolTheme.ink)
+                .padding(.horizontal, 10)
                 .frame(height: 26)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+                .background(Theme.pillIdleFill.opacity(0.65), in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .tint(ToolTheme.secondary)
+            .tint(ToolTheme.ink)
             .fixedSize()
         }
     }
@@ -813,9 +813,9 @@ struct ToolWorkspaceView: View {
             }
             .help("下一处差异")
         }
-        .padding(.horizontal, 4)
-        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+        .padding(.horizontal, 6)
+        .background(Theme.pillIdleFill.opacity(0.65), in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
     }
 
     private func stepDifference(in diffs: [JSONDifference], delta: Int) {
@@ -832,47 +832,66 @@ struct ToolWorkspaceView: View {
 
     private var statusBar: some View {
         HStack(spacing: 8) {
+            Text("// \(toolSlug)")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+
+            Text("·")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+
             if feedback != nil {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.success)
+                FogStatusDot(tone: .ready, size: 5.5)
             }
             Text(feedback ?? defaultStatusText)
-                .foregroundStyle(ToolTheme.secondary)
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(feedback != nil ? Theme.statusReady : ToolTheme.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 8)
 
-            if session.kind == .timestamp {
-                Text(session.resolvedTimeZone.identifier)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.tertiary)
-            } else if session.kind != .uuid {
+            if session.kind != .timestamp && session.kind != .uuid {
                 if session.kind == .json && jsonViewMode == .code {
-                    Text("行 \(cursorPosition.line), 列 \(cursorPosition.column)")
-                        .font(.system(size: 11, design: .monospaced))
+                    Text("ln \(cursorPosition.line), col \(cursorPosition.column)")
+                        .font(Theme.monoCaptionFont)
+                        .monospacedDigit()
                         .foregroundStyle(ToolTheme.secondary)
-                    Text("·").foregroundStyle(Theme.tertiary)
+                    Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
                 }
                 Text(session.kind == .json && session.comparing
-                     ? "UTF-8 · 左 \(session.compareLeft.utf8.count) / 右 \(session.compareRight.utf8.count) 字节"
-                     : "UTF-8 · \(session.input.utf8.count) 字节")
+                     ? "utf-8 · \(session.compareLeft.utf8.count) / \(session.compareRight.utf8.count) b"
+                     : "utf-8 · \(session.input.utf8.count) b")
+                    .font(Theme.monoCaptionFont)
+                    .monospacedDigit()
                     .foregroundStyle(Theme.tertiary)
-                Toggle("自动换行", isOn: $wrap).toggleStyle(.checkbox)
+                Toggle("自动换行", isOn: $wrap)
+                    .toggleStyle(.checkbox)
+                    .tint(Theme.ink)
             }
 
-            Text("Esc 关闭")
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(Theme.tertiary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ToolTheme.border, lineWidth: 0.5))
+            HStack(spacing: 4) {
+                FogKeyCap("esc")
+                Text("关闭")
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(Theme.tertiary)
+            }
         }
-        .font(.system(size: 11))
+        .font(Theme.monoCaptionFont)
         .padding(.horizontal, 14)
         .frame(height: 26)
         .background(ToolTheme.shell)
+    }
+
+    private var toolSlug: String {
+        switch session.kind {
+        case .json: "json"
+        case .timestamp: "timestamp"
+        case .base64: "base64"
+        case .url: "url"
+        case .hash: "hash"
+        case .uuid: "uuid"
+        case .translation: "translate"
+        }
     }
 
     private var defaultStatusText: String {
@@ -891,14 +910,13 @@ struct ToolWorkspaceView: View {
             draftEditor.run()
         } label: {
             Text(title)
-                .font(.system(size: 11.5, weight: active ? .semibold : .regular))
-                .foregroundStyle(active ? ToolTheme.accent : ToolTheme.secondary)
-                .padding(.horizontal, 10)
+                .font(Theme.capsuleFont)
+                .foregroundStyle(active ? Theme.onInk : ToolTheme.secondary)
+                .padding(.horizontal, 11)
                 .frame(height: 26)
-                .background(active ? Theme.accentFill : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(active ? Theme.accentBorder : Color.clear, lineWidth: 0.5))
+                .background(active ? Theme.ink : Color.clear, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
         .keyboardShortcut(active ? KeyboardShortcut(.return, modifiers: .command) : nil)
         .disabled(session.isRunning)
     }

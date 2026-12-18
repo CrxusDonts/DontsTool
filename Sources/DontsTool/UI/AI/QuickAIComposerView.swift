@@ -112,7 +112,7 @@ struct QuickAIComposerView: NSViewRepresentable {
         textView.drawsBackground = false
         textView.font = .systemFont(ofSize: 13.5, weight: .regular)
         textView.textColor = Theme.inkNS
-        textView.insertionPointColor = NSColor.controlAccentColor
+        textView.insertionPointColor = Theme.inkNS
         textView.textContainerInset = NSSize(width: 4, height: 6)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
