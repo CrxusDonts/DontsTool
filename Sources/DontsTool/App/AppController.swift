@@ -294,6 +294,9 @@ final class AppController {
         panel.onOpenSettings = { [weak settingsWindow] in
             settingsWindow?.show()
         }
+        panel.onOpenPluginsSettings = { [weak settingsWindow] in
+            settingsWindow?.showPlugins()
+        }
         panel.onDidShow = { [weak updateController] in
             updateController?.checkForUpdatesOnLauncherOpenIfNeeded()
         }
