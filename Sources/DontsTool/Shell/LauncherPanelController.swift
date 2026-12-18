@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgressReporting {
     var onOpenSettings: (() -> Void)?
+    var onOpenPluginsSettings: (() -> Void)?
     var onRescanApps: (() -> Void)?
     var onDidShow: (() -> Void)?
     var onOpenUpdate: (() -> Void)?
@@ -216,6 +217,21 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
                 guard let self else { return }
                 self.hide(restorePreviousApp: false)
                 self.onOpenSettings?()
+            },
+            onOpenPluginsSettings: { [weak self] in
+                guard let self else { return }
+                self.hide(restorePreviousApp: false)
+                if let onOpenPluginsSettings = self.onOpenPluginsSettings {
+                    onOpenPluginsSettings()
+                } else {
+                    self.onOpenSettings?()
+                }
+            },
+            onPrefillExample: { [weak self] query in
+                self?.prefill(query)
+            },
+            onRetrySearch: { [weak self] in
+                self?.refreshSearch()
             },
             onExecute: { [weak self] index, secondary in
                 self?.execute(at: index, secondary: secondary)
@@ -447,7 +463,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
     }
 
     private func execute(item: SearchItem, secondary: Bool) {
-        guard let action = secondary ? (item.fileAction(.reveal) ?? item.secondaryAction) : item.primaryAction else { return }
+        guard let action = secondary ? item.resolvedSecondaryAction : item.primaryAction else { return }
         execute(action)
     }
 
@@ -457,8 +473,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
     }
 
     private func copyFilePath(for item: SearchItem) -> Bool {
-        guard let action = item.fileAction(.copyPath)
-            ?? item.actions.first(where: { $0.id == "app.copyPath" || $0.id.hasSuffix(".copyPath") }) else {
+        guard let action = item.copyTargetAction else {
             return false
         }
         execute(action)
@@ -497,7 +512,8 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
                     try await action.run()
                     if self.isVisible,
                        self.model.attachedContent == nil,
-                       action.id == "app.togglePin" || action.id == "notes.pin" || action.id == "notes.trash" {
+                       action.refreshesResults,
+                       !action.handlesRefreshInternally {
                         self.refreshSearch()
                     }
                 } catch {

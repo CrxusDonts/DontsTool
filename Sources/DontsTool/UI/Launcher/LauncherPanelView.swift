@@ -9,6 +9,9 @@ struct LauncherPanelView: View {
     let searchField: SearchField
     @ObservedObject var settings: SettingsStore
     let onOpenSettings: () -> Void
+    var onOpenPluginsSettings: (() -> Void)? = nil
+    var onPrefillExample: ((String) -> Void)? = nil
+    var onRetrySearch: (() -> Void)? = nil
     let onExecute: (_ index: Int, _ secondary: Bool) -> Void
     var onExecutePinned: ((Int) -> Void)? = nil
     let onExecuteAction: (Int) -> Void
@@ -87,6 +90,7 @@ struct LauncherPanelView: View {
             PanelFooterView(
                 statusText: model.statusText,
                 isWarning: model.statusIsWarning,
+                isSearching: model.status.isSearching,
                 isActionPanelOpen: model.isActionPanelOpen,
                 onShowActions: onShowActions,
                 hasActions: !model.actionItems.isEmpty,
@@ -146,8 +150,8 @@ struct LauncherPanelView: View {
     private var resultList: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                if model.showsEmptyState {
-                    emptyState
+                if model.emptyPresentation != .none {
+                    emptyPresentationView(model.emptyPresentation)
                 } else {
                     VStack(spacing: Metrics.listSpacing) {
                         ForEach(Array(model.sections.enumerated()), id: \.element.id) { sectionIndex, section in
@@ -199,9 +203,16 @@ struct LauncherPanelView: View {
                     proxy.scrollTo(id)
                 }
             }
-            .onChange(of: model.items.map(\.id)) { _, _ in
+            .onChange(of: model.scrollResetToken) { _, _ in
                 guard let first = model.sections.first else { return }
                 proxy.scrollTo("section-\(first.group.rawValue)", anchor: .top)
+            }
+            .onChange(of: model.listRefreshToken) { _, _ in
+                guard !model.shouldResetScrollToTop,
+                      case .list(let index) = model.focusTarget,
+                      let id = model.item(at: index)?.id else { return }
+                // 原地刷新（如 keepPanelOpen 杀进程/关标签）保持当前视口位置，不跳回顶部。
+                proxy.scrollTo(id)
             }
         }
         .frame(maxHeight: .infinity)
@@ -218,7 +229,151 @@ struct LauncherPanelView: View {
         }
     }
 
-    private var emptyState: some View {
+    @ViewBuilder
+    private func emptyPresentationView(_ presentation: LauncherEmptyPresentation) -> some View {
+        switch presentation {
+        case .none:
+            EmptyView()
+        case .loading(let providerName):
+            loadingPlaceholderView(providerName: providerName)
+        case .emptyQueryHint(let hint):
+            emptyQueryHintView(hint)
+        case .error(let notice):
+            pluginErrorView(notice)
+        case .noMatches:
+            noMatchesView
+        }
+    }
+
+    private func loadingPlaceholderView(providerName: String?) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("正在查询 \(providerName ?? "插件")…")
+                    .font(Theme.bodyFont)
+                    .foregroundStyle(Theme.secondary)
+            }
+            Text("// slow_phase · 随时继续输入可中断本次查询")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 88)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func emptyQueryHintView(_ hint: EmptyQueryHint) -> some View {
+        VStack(spacing: 10) {
+            FogOrganicSwatchCard(
+                swatch: hint.tint.organicSwatch ?? .mist,
+                symbol: hint.symbol ?? "magnifyingglass",
+                symbolSize: 18,
+                cornerRadius: Metrics.organicInsetRadius
+            )
+            .frame(width: 40, height: 40)
+
+            VStack(spacing: 3) {
+                Text(hint.title)
+                    .font(Theme.rowTitleFont)
+                    .foregroundStyle(Theme.ink)
+                if let subtitle = hint.subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(Theme.rowSubtitleFont)
+                        .foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+            }
+
+            if !hint.examples.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(Array(hint.examples.prefix(3)), id: \.self) { example in
+                        Button {
+                            if let onPrefillExample {
+                                onPrefillExample(example)
+                            } else {
+                                model.submit(example)
+                            }
+                        } label: {
+                            FogPillBadge(
+                                "试试：\(example)",
+                                systemImage: "arrow.turn.down.right",
+                                style: .frost,
+                                compact: true
+                            )
+                        }
+                        .buttonStyle(LauncherPressStyle())
+                        .accessibilityLabel("尝试示例查询：\(example)")
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 144)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private func pluginErrorView(_ notice: ProviderStatusNotice) -> some View {
+        let isPermissionOrConfig = notice.kind == .permissionOrConfig
+        let title: String = switch notice.kind {
+        case .timeout: "插件响应超时"
+        case .error: "无法获取插件结果"
+        case .permissionOrConfig: "需要权限或配置"
+        case .info: "暂无可用结果"
+        }
+
+        return VStack(spacing: 10) {
+            FogOrganicSwatchCard(
+                swatch: isPermissionOrConfig ? .oat : .blush,
+                symbol: isPermissionOrConfig ? "hand.raised" : "exclamationmark.triangle",
+                symbolSize: 18,
+                cornerRadius: Metrics.organicInsetRadius
+            )
+            .frame(width: 40, height: 40)
+
+            VStack(spacing: 3) {
+                Text(title)
+                    .font(Theme.rowTitleFont)
+                    .foregroundStyle(Theme.ink)
+                Text(notice.message)
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+
+            HStack(spacing: 8) {
+                Button("重新查询") {
+                    if let onRetrySearch {
+                        onRetrySearch()
+                    } else {
+                        model.submit(model.queryText)
+                    }
+                }
+                .buttonStyle(FogSecondaryButtonStyle(compact: true))
+
+                if notice.providerID?.hasPrefix("plugin.") == true || isPermissionOrConfig {
+                    Button("插件设置") {
+                        if let onOpenPluginsSettings {
+                            onOpenPluginsSettings()
+                        } else {
+                            onOpenSettings()
+                        }
+                    }
+                    .buttonStyle(FogSecondaryButtonStyle(compact: true))
+                }
+            }
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity, minHeight: 148)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private var noMatchesView: some View {
         VStack(spacing: 10) {
             FogOrganicSwatchCard(
                 swatch: model.attachedContent != nil ? .oat : .mist,
@@ -229,10 +384,10 @@ struct LauncherPanelView: View {
             .frame(width: 40, height: 40)
 
             VStack(spacing: 3) {
-                Text(model.attachedContent != nil ? "没有匹配的操作" : isBareFileQuery ? "输入文件名开始搜索" : "没有找到匹配结果")
+                Text(model.attachedContent != nil ? "没有匹配的操作" : "没有找到匹配结果")
                     .font(Theme.rowTitleFont)
                     .foregroundStyle(Theme.ink)
-                Text(model.attachedContent != nil ? "清空筛选词，或在设置中启用相关工具" : isFileSearchQuery ? "例如 file 报告，仅在此模式搜索文件名" : "试试应用名称、算式、拼音，或 json 等关键词")
+                Text(model.attachedContent != nil ? "清空筛选词，或在设置中启用相关工具" : "试试应用名称、算式、拼音，或 json 等关键词")
                     .font(Theme.rowSubtitleFont)
                     .foregroundStyle(Theme.secondary)
             }
@@ -241,12 +396,6 @@ struct LauncherPanelView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
     }
-
-    private var isBareFileQuery: Bool {
-        isFileSearchQuery && model.queryText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "file"
-    }
-
-    private var isFileSearchQuery: Bool { model.queryRoute?.providerID == ProviderID.file.rawValue }
 
     @ViewBuilder
     private var toast: some View {
@@ -664,24 +813,33 @@ enum LauncherPanelLayout {
             + pinnedStripHeight
 
         let bodyHeight: CGFloat
-        if model.showsEmptyState {
+        switch model.emptyPresentation {
+        case .loading:
+            bodyHeight = 88
+        case .emptyQueryHint:
+            bodyHeight = 144
+        case .error:
+            bodyHeight = 148
+        case .noMatches:
             bodyHeight = 152
-        } else if model.sections.isEmpty {
-            bodyHeight = 0
-        } else {
-            var total = Metrics.listVerticalInset * 2 + 4
-            var childCount = 0
-            for (sectionIndex, section) in model.sections.enumerated() {
-                total += sectionIndex == 0 ? 4 : 10
-                total += Metrics.sectionHeaderHeight
-                childCount += 1
-                total += CGFloat(section.items.count) * Metrics.rowHeight
-                childCount += section.items.count
+        case .none:
+            if model.sections.isEmpty {
+                bodyHeight = 0
+            } else {
+                var total = Metrics.listVerticalInset * 2 + 4
+                var childCount = 0
+                for (sectionIndex, section) in model.sections.enumerated() {
+                    total += sectionIndex == 0 ? 4 : 10
+                    total += Metrics.sectionHeaderHeight
+                    childCount += 1
+                    total += CGFloat(section.items.count) * Metrics.rowHeight
+                    childCount += section.items.count
+                }
+                if childCount > 1 {
+                    total += CGFloat(childCount - 1) * Metrics.listSpacing
+                }
+                bodyHeight = total
             }
-            if childCount > 1 {
-                total += CGFloat(childCount - 1) * Metrics.listSpacing
-            }
-            bodyHeight = total
         }
 
         var requiredHeight = chromeHeight + bodyHeight

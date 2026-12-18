@@ -150,10 +150,11 @@ struct GroupHeader: View {
     }
 }
 
-/// 30pt 底栏：`// dontstool · ready` + 状态/更新胶囊 + 上下文键位图例。
+/// 30pt 底栏：`// dontstool · ready` + 状态/更新胶囊 + 上下文动态键位图例。
 struct PanelFooterView: View {
     let statusText: String?
     let isWarning: Bool
+    var isSearching: Bool = false
     let isActionPanelOpen: Bool
     var onShowActions: (() -> Void)? = nil
     var hasActions = true
@@ -167,12 +168,15 @@ struct PanelFooterView: View {
     var hasAttachment: Bool = false
     var isPreviewExpanded: Bool = false
 
+    @State private var isSearchPulseDimmed = false
+
     var body: some View {
         HStack(spacing: 6) {
             HStack(spacing: 5) {
                 Text("// dontstool")
                     .font(Theme.monoCaptionFont.weight(.medium))
                     .foregroundStyle(Theme.secondary)
+                    .fixedSize()
                 if isActionPanelOpen {
                     footerSeparator
                     Text("action_stack")
@@ -184,6 +188,24 @@ struct PanelFooterView: View {
                         .font(Theme.monoCaptionFont)
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
+                } else if isSearching {
+                    footerSeparator
+                    Circle()
+                        .fill(Theme.tertiary)
+                        .frame(width: 5, height: 5)
+                        .opacity(isSearchPulseDimmed && !Motion.reduceMotion ? 0.35 : 1)
+                        .onAppear {
+                            guard !Motion.reduceMotion else { return }
+                            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
+                                isSearchPulseDimmed = true
+                            }
+                        }
+                        .onDisappear { isSearchPulseDimmed = false }
+                    Text("searching · \(statusText ?? "")")
+                        .font(Theme.monoCaptionFont)
+                        .foregroundStyle(Theme.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 } else if let statusText {
                     footerSeparator
                     Text(statusText)
@@ -200,7 +222,6 @@ struct PanelFooterView: View {
                         .foregroundStyle(Theme.tertiary)
                 }
             }
-            .fixedSize(horizontal: true, vertical: false)
 
             Spacer(minLength: 8)
 
@@ -237,6 +258,10 @@ struct PanelFooterView: View {
                     legend(keys: ["⌘⇧C"], label: "复制路径")
                     spacerDot
                     actionDrawerButton
+                } else if !isDefaultList,
+                          let item = selectedItem,
+                          item.resolvedSecondaryAction != nil || item.copyTargetAction != nil {
+                    dynamicSelectionLegends(for: item)
                 } else if isDefaultList {
                     legend(keys: ["←→"], label: "胶囊")
                     spacerDot
@@ -257,10 +282,66 @@ struct PanelFooterView: View {
                     legend(keys: ["esc"], label: "清空")
                 }
             }
+            .layoutPriority(1)
         }
         .padding(.horizontal, Metrics.panelHorizontalInset)
         .frame(height: Metrics.footerHeight)
         .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
+    }
+
+    @ViewBuilder
+    private func dynamicSelectionLegends(for item: SearchItem) -> some View {
+        let primaryLabel = Self.compactActionLabel(item.primaryAction?.title, fallback: "执行")
+        let secondary = item.resolvedSecondaryAction
+        let copyTarget = item.copyTargetAction
+        let showsDistinctCopyTarget = copyTarget != nil && copyTarget?.id != secondary?.id
+
+        legend(keys: ["↵"], label: primaryLabel)
+        if let secondary {
+            spacerDot
+            legend(keys: ["⌘↵"], label: Self.compactActionLabel(secondary.title, fallback: "次动作"))
+        }
+        if showsDistinctCopyTarget, let copyTarget {
+            spacerDot
+            legend(keys: ["⌘⇧C"], label: copyTarget.isCopyURLAction ? "复制网址" : "复制路径")
+        }
+        spacerDot
+        actionDrawerButton
+        spacerDot
+        legend(keys: ["esc"], label: "清空")
+    }
+
+    static func compactActionLabel(_ raw: String?, fallback: String) -> String {
+        guard let raw else { return fallback }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return fallback }
+        let normalized = trimmed
+            .replacingOccurrences(of: "（", with: "(")
+            .split(separator: "(").first.map(String.init)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? trimmed
+        let mappings: [String: String] = [
+            "在访达中显示": "访达显示",
+            "结束进程": "结束",
+            "关闭标签页": "关闭标签",
+            "切换标签页": "切换",
+            "发送给 AI": "发送",
+            "预填暂不发送": "预填",
+            "复制当前路径": "复制路径",
+            "在默认浏览器打开": "打开",
+            "打开链接": "打开",
+            "在终端中打开": "终端打开",
+            "用 IDEA 打开": "打开"
+        ]
+        if let mapped = mappings[normalized] {
+            return mapped
+        }
+        if (normalized.hasPrefix("在") || normalized.hasPrefix("用")) && normalized.hasSuffix("打开") {
+            return "打开"
+        }
+        if normalized.count <= 4 {
+            return normalized
+        }
+        return String(normalized.prefix(4))
     }
 
     private var footerSeparator: some View {
@@ -431,7 +512,7 @@ struct ActionPaletteView: View {
     private func nativeShortcut(for action: ItemAction, at index: Int) -> String? {
         if index == 0 { return "↵" }
         if action.fileAction == .reveal { return "⌘↵" }
-        if action.fileAction == .copyPath { return "⌘⇧C" }
+        if action.isCopyTargetAction { return "⌘⇧C" }
         if index == 1, !actions.contains(where: { $0.fileAction == .reveal }) {
             return "⌘↵"
         }
@@ -461,7 +542,7 @@ private struct ActionPaletteRow: View {
                     .truncationMode(.tail)
                 Spacer(minLength: 8)
                 HStack(spacing: 4) {
-                    if action.presentation == .keepPanelOpen {
+                    if action.refreshesResults {
                         Text("↻")
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .foregroundStyle(isSelected ? Theme.pillActiveText.opacity(0.75) : Theme.tertiary)

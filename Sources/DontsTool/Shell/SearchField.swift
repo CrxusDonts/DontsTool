@@ -97,6 +97,9 @@ final class SearchField: NSSearchField, NSSearchFieldDelegate {
             case 53: // ⌘⎋
                 onPopToRoot?()
                 return true
+            case 36: // ⌘↵
+                onSecondaryConfirm?()
+                return true
             default:
                 break
             }

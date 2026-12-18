@@ -60,6 +60,77 @@ struct LauncherPresentationTests {
         try await until { model.items.first?.canonicalKey == "file-preview" }
         try capture(model, field: field, settings: settings, name: "launcher-file-dark", appearance: .darkAqua)
         try capture(model, field: field, settings: settings, name: "launcher-file-light", appearance: .aqua)
+
+        // Render Fog Stack plugin scope states (kill / chrome / hint / error / loading).
+        let killProvider = PluginKillPreviewProvider()
+        let killCoordinator = SearchCoordinator(registry: ToolRegistry(providers: [killProvider]), slowDelay: .zero)
+        let killModel = LauncherPanelModel(coordinator: killCoordinator, hotKeyDisplay: "⌥Space")
+        let killField = SearchField()
+        killField.stringValue = "kill :3000"
+        killModel.updateQueryText("kill :3000")
+        killModel.updateQueryRoute(KeywordRoute(providerID: killProvider.id, keyword: "kill"))
+        killModel.submit("kill :3000")
+        try await until { killModel.items.count == 4 }
+        killModel.showToast("已结束 vite（PID 4610）")
+        let killHeight = LauncherPanelLayout.preferredHeight(for: killModel, visibleFrameHeight: 1000)
+        try capture(killModel, field: killField, settings: settings, name: "launcher-plugin-kill-dark", appearance: .darkAqua, height: killHeight)
+        try capture(killModel, field: killField, settings: settings, name: "launcher-plugin-kill-light", appearance: .aqua, height: killHeight)
+
+        let chromeProvider = PluginChromePreviewProvider()
+        let chromeCoordinator = SearchCoordinator(registry: ToolRegistry(providers: [chromeProvider]), slowDelay: .zero)
+        let chromeModel = LauncherPanelModel(coordinator: chromeCoordinator, hotKeyDisplay: "⌥Space")
+        let chromeField = SearchField()
+        chromeField.stringValue = "chrome "
+        chromeModel.updateQueryText("chrome ")
+        chromeModel.updateQueryRoute(KeywordRoute(providerID: chromeProvider.id, keyword: "chrome"))
+        chromeModel.submit("chrome ")
+        try await until { chromeModel.items.count == 3 }
+        let chromeHeight = LauncherPanelLayout.preferredHeight(for: chromeModel, visibleFrameHeight: 1000)
+        try capture(chromeModel, field: chromeField, settings: settings, name: "launcher-plugin-chrome-dark", appearance: .darkAqua, height: chromeHeight)
+        try capture(chromeModel, field: chromeField, settings: settings, name: "launcher-plugin-chrome-light", appearance: .aqua, height: chromeHeight)
+
+        let hintProvider = PluginEmptyAndErrorPreviewProvider()
+        let hintCoordinator = SearchCoordinator(registry: ToolRegistry(providers: [hintProvider]), slowDelay: .zero)
+        let hintModel = LauncherPanelModel(coordinator: hintCoordinator, hotKeyDisplay: "⌥Space")
+        let hintField = SearchField()
+        hintField.stringValue = "file "
+        hintModel.updateQueryText("file ")
+        hintModel.updateQueryRoute(KeywordRoute(providerID: hintProvider.id, keyword: "file"))
+        hintModel.submit("file ")
+        try await until {
+            if case .emptyQueryHint = hintModel.emptyPresentation { return true }
+            return false
+        }
+        let hintHeight = LauncherPanelLayout.preferredHeight(for: hintModel, visibleFrameHeight: 1000)
+        try capture(hintModel, field: hintField, settings: settings, name: "launcher-plugin-hint-dark", appearance: .darkAqua, height: hintHeight)
+        try capture(hintModel, field: hintField, settings: settings, name: "launcher-plugin-hint-light", appearance: .aqua, height: hintHeight)
+
+        hintField.stringValue = "file timeout"
+        hintModel.updateQueryText("file timeout")
+        hintModel.submit("file timeout")
+        try await until {
+            if case .error = hintModel.emptyPresentation { return true }
+            return false
+        }
+        let errorHeight = LauncherPanelLayout.preferredHeight(for: hintModel, visibleFrameHeight: 1000)
+        try capture(hintModel, field: hintField, settings: settings, name: "launcher-plugin-error-dark", appearance: .darkAqua, height: errorHeight)
+        try capture(hintModel, field: hintField, settings: settings, name: "launcher-plugin-error-light", appearance: .aqua, height: errorHeight)
+
+        let slowProvider = PluginSlowPreviewProvider()
+        let slowCoordinator = SearchCoordinator(registry: ToolRegistry(providers: [slowProvider]), slowDelay: .zero)
+        let slowModel = LauncherPanelModel(coordinator: slowCoordinator, hotKeyDisplay: "⌥Space")
+        let slowField = SearchField()
+        slowField.stringValue = "file report"
+        slowModel.updateQueryText("file report")
+        slowModel.updateQueryRoute(KeywordRoute(providerID: slowProvider.id, keyword: "file"))
+        slowModel.submit("file report")
+        try await until {
+            if case .loading = slowModel.emptyPresentation { return true }
+            return false
+        }
+        let loadingHeight = LauncherPanelLayout.preferredHeight(for: slowModel, visibleFrameHeight: 1000)
+        try capture(slowModel, field: slowField, settings: settings, name: "launcher-plugin-loading-dark", appearance: .darkAqua, height: loadingHeight)
+        slowCoordinator.cancel()
     }
 
     @Test func reopeningCannotRunAnOlderDismissalCompletion() async throws {
@@ -361,5 +432,135 @@ private enum PresentationError: Error { case timeout }
             SearchItem(providerID: id, group: .tool, title: "JSON 工作台", subtitle: "格式化、校验与结构对比", icon: .glyph(text: "{}", tint: .teal), score: 1, canonicalKey: "json", actions: [ItemAction(id: "json", title: "打开") {}], keyword: "json"),
             SearchItem(providerID: id, group: .tool, title: "Base64", subtitle: "文本编码与解码", icon: .glyph(text: "64", tint: .amber), score: 1, canonicalKey: "base64", actions: [ItemAction(id: "b64", title: "打开") {}], keyword: "b64")
         ]
+    }
+}
+
+@MainActor private final class PluginKillPreviewProvider: ToolProvider {
+    let id = "plugin.com.donts.kill-process"
+    let displayName = "结束进程"
+    let keywords = ["kill"]
+    let priority = 90
+    var isEnabled = true
+
+    func search(_ context: SearchContext) async -> [SearchItem] {
+        [
+            SearchItem(
+                providerID: id, group: .instant, title: "node",
+                subtitle: "PID 4821 · CPU 12.4% · ~/Projects/web-app/node_modules/.bin/vite --port 3000",
+                icon: .symbol(name: "terminal", tint: .mist), score: 3200, canonicalKey: "pid:4821",
+                actions: [
+                    ItemAction(id: "kill.term", title: "结束进程", presentation: .keepPanelOpen, symbol: "xmark.circle", refreshesResults: true) {},
+                    ItemAction(id: "kill.force", title: "强制结束", presentation: .keepPanelOpen, symbol: "bolt.circle", refreshesResults: true) {}
+                ],
+                badge: SearchItemBadge(text: ":3000 · 428 MB", tint: .mist)
+            ),
+            SearchItem(
+                providerID: id, group: .tool, title: "Google Chrome Helper",
+                subtitle: "PID 3912 · CPU 84.2% · /Applications/Google Chrome.app/Contents/...",
+                icon: .application(path: "/Applications/Google Chrome.app"), score: 2100, canonicalKey: "pid:3912",
+                actions: [
+                    ItemAction(id: "kill.term", title: "结束进程", presentation: .keepPanelOpen, symbol: "xmark.circle", refreshesResults: true) {},
+                    ItemAction(id: "kill.force", title: "强制结束", presentation: .keepPanelOpen, symbol: "bolt.circle", refreshesResults: true) {}
+                ],
+                badge: SearchItemBadge(text: "1.42 GB", tint: .blush)
+            ),
+            SearchItem(
+                providerID: id, group: .tool, title: "IntelliJ IDEA",
+                subtitle: "PID 2104 · CPU 9.1% · /Applications/IntelliJ IDEA.app/...",
+                icon: .symbol(name: "chevron.left.forwardslash.chevron.right", tint: .oat), score: 1900, canonicalKey: "pid:2104",
+                actions: [ItemAction(id: "kill.term", title: "结束进程", presentation: .keepPanelOpen, refreshesResults: true) {}],
+                badge: SearchItemBadge(text: "680 MB", tint: .oat)
+            ),
+            SearchItem(
+                providerID: id, group: .tool, title: "python3",
+                subtitle: "PID 5109 · CPU 1.2% · ~/Scripts/dev-server.py",
+                icon: .symbol(name: "cpu", tint: .gray), score: 1700, canonicalKey: "pid:5109",
+                actions: [ItemAction(id: "kill.term", title: "结束进程", presentation: .keepPanelOpen, refreshesResults: true) {}],
+                badge: SearchItemBadge(text: "96 MB", tint: .gray)
+            )
+        ]
+    }
+}
+
+@MainActor private final class PluginChromePreviewProvider: ToolProvider {
+    let id = "plugin.com.donts.chrome"
+    let displayName = "Google Chrome"
+    let keywords = ["chrome"]
+    let priority = 90
+    var isEnabled = true
+
+    func search(_ context: SearchContext) async -> [SearchItem] {
+        [
+            SearchItem(
+                providerID: id, group: .tool, title: "DontsTool · Fog Stack Design System",
+                subtitle: "https://github.com/CrxusDonts/DontsTool",
+                icon: .symbol(name: "globe", tint: .sage), score: 2600, canonicalKey: "tab:1",
+                actions: [
+                    ItemAction(id: "chrome.switch", title: "切换标签页", presentation: .openWindow) {},
+                    ItemAction(id: "chrome.tab.close", title: "关闭标签页", presentation: .keepPanelOpen, refreshesResults: true) {},
+                    ItemAction(id: "chrome.copyURL", title: "复制网址", presentation: .dismissThenRun, fileAction: .copyURL) {}
+                ],
+                badge: SearchItemBadge(text: "当前", tint: .sage)
+            ),
+            SearchItem(
+                providerID: id, group: .tool, title: "Swift Package Index — DontsTool",
+                subtitle: "https://swiftpackageindex.com",
+                icon: .symbol(name: "globe", tint: .mist), score: 2400, canonicalKey: "tab:2",
+                actions: [
+                    ItemAction(id: "chrome.switch", title: "切换标签页", presentation: .openWindow) {},
+                    ItemAction(id: "chrome.tab.close", title: "关闭标签页", presentation: .keepPanelOpen, refreshesResults: true) {}
+                ],
+                badge: SearchItemBadge(text: "标签页", tint: .mist)
+            ),
+            SearchItem(
+                providerID: id, group: .tool, title: "Fog Stack Reference",
+                subtitle: "Bookmarks Bar · https://stringers.io/styles/cards/fog-stack.md",
+                icon: .symbol(name: "bookmark", tint: .oat), score: 2100, canonicalKey: "bm:1",
+                actions: [ItemAction(id: "chrome.open", title: "在 Chrome 打开", presentation: .openWindow) {}],
+                badge: SearchItemBadge(text: "书签", tint: .oat)
+            )
+        ]
+    }
+}
+
+@MainActor private final class PluginEmptyAndErrorPreviewProvider: ToolProvider {
+    let id = "plugin.com.donts.file-search"
+    let displayName = "文件搜索"
+    let keywords = ["file"]
+    let priority = 50
+    var isEnabled = true
+    private(set) var statusNotice: String?
+    private(set) var statusNoticeKind: ProviderStatusNoticeKind?
+    let emptyQueryHint: EmptyQueryHint? = EmptyQueryHint(
+        title: "输入文件名开始搜索",
+        subtitle: "通过本机 Spotlight 检索本地文件，支持 ⌘↵ 访达定位与 ⌘⇧C 复制路径",
+        examples: ["file 报告"],
+        symbol: "doc.text.magnifyingglass",
+        tint: .mist
+    )
+
+    func search(_ context: SearchContext) async -> [SearchItem] {
+        if context.query == "timeout" {
+            statusNotice = "Spotlight 检索响应超时，请稍后重试或检查插件配置"
+            statusNoticeKind = .timeout
+        } else {
+            statusNotice = nil
+            statusNoticeKind = nil
+        }
+        return []
+    }
+}
+
+@MainActor private final class PluginSlowPreviewProvider: ToolProvider {
+    let id = "plugin.com.donts.file-search"
+    let displayName = "文件搜索"
+    let keywords = ["file"]
+    let phase = SearchPhase.slow
+    let priority = 50
+    var isEnabled = true
+
+    func search(_ context: SearchContext) async -> [SearchItem] {
+        try? await Task.sleep(for: .seconds(5))
+        return []
     }
 }
