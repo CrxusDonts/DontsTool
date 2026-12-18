@@ -254,12 +254,12 @@ private struct QuickAICodeBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(language?.isEmpty == false ? language! : "code")
+                Text(language?.isEmpty == false ? language! : "代码")
                     .font(Theme.monoCaptionFont)
                     .foregroundStyle(Theme.tertiary)
                 if !isClosed {
-                    Text("streaming…")
-                        .font(Theme.monoCaptionFont)
+                    Text("生成中…")
+                        .font(Theme.rowSubtitleFont)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
@@ -270,7 +270,7 @@ private struct QuickAICodeBlockView: View {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 10.5, weight: .medium))
                         Text(copied ? "已复制" : "复制代码")
-                            .font(Theme.monoCaptionFont)
+                            .font(.system(size: 11, weight: .medium))
                     }
                     .foregroundStyle(copied ? Theme.statusReady : Theme.secondary)
                     .padding(.horizontal, 8)

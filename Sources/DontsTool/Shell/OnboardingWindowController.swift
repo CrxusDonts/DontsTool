@@ -40,7 +40,9 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        if let window {
+            FogWindowMotion.present(window, rise: 10)
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

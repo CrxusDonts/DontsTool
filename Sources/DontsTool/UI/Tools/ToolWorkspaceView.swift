@@ -361,44 +361,59 @@ struct ToolWorkspaceView: View {
 
         Spacer(minLength: 8)
 
-        Menu {
-            Button {
-                session.utc = false
-                session.timeZoneIdentifier = ""
-            } label: {
-                timezoneMenuLabel("当前本地时区 (\(TimeZone.current.identifier))", selected: !session.utc && session.timeZoneIdentifier.isEmpty)
-            }
-            Button {
-                session.utc = true
-                session.timeZoneIdentifier = "UTC"
-            } label: {
-                timezoneMenuLabel("UTC (GMT+0)", selected: session.utc || session.timeZoneIdentifier == "UTC")
-            }
-            Divider()
-            ForEach(Self.commonTimeZones, id: \.identifier) { preset in
-                Button {
-                    session.utc = false
-                    session.timeZoneIdentifier = preset.identifier
-                } label: {
-                    timezoneMenuLabel(preset.label, selected: !session.utc && session.timeZoneIdentifier == preset.identifier)
+        FogDropdownMenu(
+            alignment: .trailing,
+            minWidth: 236,
+            maxHeight: 300,
+            accessibilityLabel: "切换目标展示与解析时区",
+            items: {
+                var items: [FogMenuItem] = [
+                    .action(
+                        id: "local",
+                        title: "当前本地时区",
+                        subtitle: TimeZone.current.identifier,
+                        isSelected: !session.utc && session.timeZoneIdentifier.isEmpty
+                    ) {
+                        session.utc = false
+                        session.timeZoneIdentifier = ""
+                    },
+                    .action(
+                        id: "utc",
+                        title: "UTC (GMT+0)",
+                        isSelected: session.utc || session.timeZoneIdentifier == "UTC"
+                    ) {
+                        session.utc = true
+                        session.timeZoneIdentifier = "UTC"
+                    },
+                    .divider(id: "tz-sep")
+                ]
+                for preset in Self.commonTimeZones {
+                    items.append(
+                        .action(
+                            id: preset.identifier,
+                            title: preset.label,
+                            isSelected: !session.utc && session.timeZoneIdentifier == preset.identifier
+                        ) {
+                            session.utc = false
+                            session.timeZoneIdentifier = preset.identifier
+                        }
+                    )
                 }
+                return items
             }
-        } label: {
+        ) { isOpen in
             HStack(spacing: 5) {
                 Text(ToolTimestampStudioView.timeZoneTitle(for: session.resolvedTimeZone))
                     .font(Theme.capsuleFont)
-                Image(systemName: "chevron.down")
+                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                     .font(.system(size: 9, weight: .medium))
             }
             .foregroundStyle(ToolTheme.ink)
             .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(Theme.pillIdleFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+            .background(isOpen ? Theme.rowSelected : Theme.pillIdleFill, in: Capsule())
+            .overlay(Capsule().strokeBorder(isOpen ? Theme.ink.opacity(0.24) : Theme.cardBorder, lineWidth: 0.75))
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .tint(ToolTheme.ink)
         .fixedSize()
         .help("切换目标展示与解析时区")
 
@@ -457,7 +472,7 @@ struct ToolWorkspaceView: View {
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
-        Text("md5 · sha1 · sha256 · sha512")
+        Text("MD5 · SHA1 · SHA256 · SHA512")
             .font(Theme.monoCaptionFont)
             .foregroundStyle(Theme.tertiary)
             .lineLimit(1)
@@ -475,7 +490,7 @@ struct ToolWorkspaceView: View {
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
-        Text("// uuid_v4")
+        Text("UUID v4")
             .font(Theme.monoCaptionFont)
             .foregroundStyle(Theme.tertiary)
 
@@ -499,20 +514,26 @@ struct ToolWorkspaceView: View {
             .foregroundStyle(ToolTheme.ink)
             .lineLimit(1)
 
-        Picker("译为", selection: $session.target) {
-            Text("简体中文").tag("zh-Hans")
-            Text("繁體中文").tag("zh-Hant")
-            Text("English").tag("en")
-            Text("日本語").tag("ja")
-            Text("한국어").tag("ko")
-            Text("Français").tag("fr")
-            Text("Deutsch").tag("de")
-            if !["zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de"].contains(session.target) {
-                Text(session.target).tag(session.target)
-            }
-        }
-        .labelsHidden()
-        .controlSize(.small)
+        let baseTargets: [FogSelectOption<String>] = [
+            FogSelectOption("zh-Hans", title: "简体中文"),
+            FogSelectOption("zh-Hant", title: "繁體中文"),
+            FogSelectOption("en", title: "English"),
+            FogSelectOption("ja", title: "日本語"),
+            FogSelectOption("ko", title: "한국어"),
+            FogSelectOption("fr", title: "Français"),
+            FogSelectOption("de", title: "Deutsch")
+        ]
+        let allTargets = baseTargets.contains(where: { $0.value == session.target })
+            ? baseTargets
+            : baseTargets + [FogSelectOption(session.target, title: session.target)]
+        FogSelectField(
+            options: allTargets,
+            selection: $session.target,
+            alignment: .leading,
+            minMenuWidth: 140,
+            compact: true,
+            accessibilityLabel: "目标语言"
+        )
         .frame(width: 112)
 
         Spacer(minLength: 8)
@@ -561,15 +582,6 @@ struct ToolWorkspaceView: View {
             .overlay(Capsule().strokeBorder(active ? Theme.controlBorder : Theme.cardBorder, lineWidth: 0.75))
         }
         .buttonStyle(FogPressStyle())
-    }
-
-    @ViewBuilder
-    private func timezoneMenuLabel(_ title: String, selected: Bool) -> some View {
-        if selected {
-            Label(title, systemImage: "checkmark")
-        } else {
-            Text(title)
-        }
     }
 
     private static let commonTimeZones: [(identifier: String, label: String)] = [
@@ -709,7 +721,8 @@ struct ToolWorkspaceView: View {
             transformationButton("转义", mode: "escape")
             transformationButton("去转义", mode: "unescape")
             if session.mode == "unescape" {
-                Toggle("无外层引号", isOn: $session.bare).toggleStyle(.checkbox)
+                Toggle("无外层引号", isOn: $session.bare)
+                    .toggleStyle(FogCheckToggleStyle())
             }
             if jsonViewMode == .code {
                 ToolToolbarDivider()
@@ -719,37 +732,41 @@ struct ToolWorkspaceView: View {
                 ToolQuietButton(title: "全部展开", systemImage: "chevron.down") {
                     codeFoldCommand = EditorFoldCommand(action: .expandAll)
                 }
-                Menu {
-                    Button("展开到第 1 层（仅顶层键）") {
-                        codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(1))
+                FogDropdownMenu(
+                    alignment: .leading,
+                    minWidth: 196,
+                    accessibilityLabel: "按层级展开或折叠",
+                    items: {
+                        [
+                            .action(id: "depth-1", title: "展开到第 1 层", subtitle: "仅顶层键", systemImage: "1.circle") {
+                                codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(1))
+                            },
+                            .action(id: "depth-2", title: "展开到第 2 层", systemImage: "2.circle") {
+                                codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(2))
+                            },
+                            .action(id: "depth-3", title: "展开到第 3 层", systemImage: "3.circle") {
+                                codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(3))
+                            },
+                            .divider(id: "fold-sep"),
+                            .action(id: "expand-all", title: "全部展开", systemImage: "chevron.down") {
+                                codeFoldCommand = EditorFoldCommand(action: .expandAll)
+                            }
+                        ]
                     }
-                    Button("展开到第 2 层") {
-                        codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(2))
+                ) { isOpen in
+                    HStack(spacing: 4) {
+                        Image(systemName: "square.stack.3d.up")
+                            .font(.system(size: 10.5))
+                        Text("按层级")
+                            .font(Theme.capsuleFont)
                     }
-                    Button("展开到第 3 层") {
-                        codeFoldCommand = EditorFoldCommand(action: .collapseToDepth(3))
-                    }
-                    Divider()
-                    Button("全部展开") {
-                        codeFoldCommand = EditorFoldCommand(action: .expandAll)
-                    }
-                } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "square.stack.3d.up")
-                                .font(.system(size: 10.5))
-                            Text("按层级")
-                                .font(Theme.capsuleFont)
-                        }
-                        .foregroundStyle(ToolTheme.ink)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(Theme.pillIdleFill.opacity(0.65), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .tint(ToolTheme.ink)
-                    .fixedSize()
+                    .foregroundStyle(ToolTheme.ink)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(isOpen ? Theme.rowSelected : Theme.pillIdleFill.opacity(0.65), in: Capsule())
+                    .overlay(Capsule().strokeBorder(isOpen ? Theme.ink.opacity(0.24) : Theme.cardBorder, lineWidth: 0.75))
+                }
+                .fixedSize()
             }
         }
     }
@@ -771,10 +788,21 @@ struct ToolWorkspaceView: View {
             ToolQuietButton(title: "清空", systemImage: "trash", disabled: session.input.isEmpty) {
                 draftEditor.replaceInput("")
             }
-            Menu {
-                Button("送到对比左侧") { draftEditor.replaceComparisonSide(session.input, right: false) }
-                Button("送到对比右侧") { draftEditor.replaceComparisonSide(session.input, right: true) }
-            } label: {
+            FogDropdownMenu(
+                alignment: .trailing,
+                minWidth: 156,
+                accessibilityLabel: "送入对比",
+                items: {
+                    [
+                        .action(id: "diff-left", title: "送到对比左侧", systemImage: "rectangle.lefthalf.filled") {
+                            draftEditor.replaceComparisonSide(session.input, right: false)
+                        },
+                        .action(id: "diff-right", title: "送到对比右侧", systemImage: "rectangle.righthalf.filled") {
+                            draftEditor.replaceComparisonSide(session.input, right: true)
+                        }
+                    ]
+                }
+            ) { isOpen in
                 HStack(spacing: 4) {
                     Image(systemName: "arrow.left.arrow.right")
                         .font(.system(size: 10.5, weight: .medium))
@@ -784,12 +812,9 @@ struct ToolWorkspaceView: View {
                 .foregroundStyle(ToolTheme.ink)
                 .padding(.horizontal, 10)
                 .frame(height: 26)
-                .background(Theme.pillIdleFill.opacity(0.65), in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+                .background(isOpen ? Theme.rowSelected : Theme.pillIdleFill.opacity(0.65), in: Capsule())
+                .overlay(Capsule().strokeBorder(isOpen ? Theme.ink.opacity(0.24) : Theme.cardBorder, lineWidth: 0.75))
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .tint(ToolTheme.ink)
             .fixedSize()
         }
     }
@@ -832,19 +857,19 @@ struct ToolWorkspaceView: View {
 
     private var statusBar: some View {
         HStack(spacing: 8) {
-            Text("// \(toolSlug)")
-                .font(Theme.monoCaptionFont)
+            Text(session.kind.title)
+                .font(Theme.footerFont.weight(.medium))
                 .foregroundStyle(Theme.tertiary)
 
             Text("·")
-                .font(Theme.monoCaptionFont)
+                .font(Theme.footerFont)
                 .foregroundStyle(Theme.tertiary)
 
             if feedback != nil {
                 FogStatusDot(tone: .ready, size: 5.5)
             }
             Text(feedback ?? defaultStatusText)
-                .font(Theme.monoCaptionFont)
+                .font(Theme.footerFont)
                 .foregroundStyle(feedback != nil ? Theme.statusReady : ToolTheme.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -852,21 +877,20 @@ struct ToolWorkspaceView: View {
 
             if session.kind != .timestamp && session.kind != .uuid {
                 if session.kind == .json && jsonViewMode == .code {
-                    Text("ln \(cursorPosition.line), col \(cursorPosition.column)")
-                        .font(Theme.monoCaptionFont)
+                    Text("第 \(cursorPosition.line) 行，第 \(cursorPosition.column) 列")
+                        .font(Theme.footerFont)
                         .monospacedDigit()
                         .foregroundStyle(ToolTheme.secondary)
-                    Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
+                    Text("·").font(Theme.footerFont).foregroundStyle(Theme.tertiary)
                 }
                 Text(session.kind == .json && session.comparing
-                     ? "utf-8 · \(session.compareLeft.utf8.count) / \(session.compareRight.utf8.count) b"
-                     : "utf-8 · \(session.input.utf8.count) b")
-                    .font(Theme.monoCaptionFont)
+                     ? "UTF-8 · \(session.compareLeft.utf8.count) / \(session.compareRight.utf8.count) B"
+                     : "UTF-8 · \(session.input.utf8.count) B")
+                    .font(Theme.footerFont)
                     .monospacedDigit()
                     .foregroundStyle(Theme.tertiary)
                 Toggle("自动换行", isOn: $wrap)
-                    .toggleStyle(.checkbox)
-                    .tint(Theme.ink)
+                    .toggleStyle(FogCheckToggleStyle())
             }
 
             HStack(spacing: 4) {
@@ -876,22 +900,10 @@ struct ToolWorkspaceView: View {
                     .foregroundStyle(Theme.tertiary)
             }
         }
-        .font(Theme.monoCaptionFont)
+        .font(Theme.footerFont)
         .padding(.horizontal, 14)
         .frame(height: 26)
         .background(ToolTheme.shell)
-    }
-
-    private var toolSlug: String {
-        switch session.kind {
-        case .json: "json"
-        case .timestamp: "timestamp"
-        case .base64: "base64"
-        case .url: "url"
-        case .hash: "hash"
-        case .uuid: "uuid"
-        case .translation: "translate"
-        }
     }
 
     private var defaultStatusText: String {

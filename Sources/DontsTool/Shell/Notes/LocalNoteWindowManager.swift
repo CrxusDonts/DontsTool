@@ -106,8 +106,9 @@ final class LocalNoteWindowManager: LocalNoteOpening {
         }
         NSApp.activate(ignoringOtherApps: true)
         controller.window?.deminiaturize(nil)
-        controller.showWindow(nil)
-        controller.window?.makeKeyAndOrderFront(nil)
+        if let window = controller.window {
+            FogWindowMotion.present(window)
+        }
     }
 
     func selectNote(_ id: UUID, in controller: LocalNoteWindowController) async {

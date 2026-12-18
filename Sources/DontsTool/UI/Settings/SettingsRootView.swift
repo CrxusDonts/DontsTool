@@ -48,18 +48,6 @@ struct SettingsRootView: View {
             case .about: "info.circle"
             }
         }
-
-        var monoTag: String {
-            switch self {
-            case .general: "general_prefs"
-            case .websitesAndSearch: "websites_&_search"
-            case .toolsAndPlugins: "tools_&_plugins"
-            case .aiAndTranslation: "ai_&_translation"
-            case .sync: "sync_&_backup"
-            case .guide: "user_guide"
-            case .about: "about_dontstool"
-            }
-        }
     }
 
     @ObservedObject var updates: AppUpdateController
@@ -88,6 +76,7 @@ struct SettingsRootView: View {
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var hoveredTab: Tab?
+    @Namespace private var sidebarSelectionNamespace
 
     private var tab: Tab { navigation.tab }
 
@@ -109,7 +98,7 @@ struct SettingsRootView: View {
             // 为 macOS 红黄绿交通灯留白
             Color.clear.frame(height: 28)
 
-            FogBrandHeader(subtitle: "settings · local_only")
+            FogBrandHeader(subtitle: "偏好设置")
                 .padding(.horizontal, 16)
                 .padding(.bottom, 14)
 
@@ -188,10 +177,20 @@ struct SettingsRootView: View {
             .foregroundStyle(isSelected ? Theme.onInk : Theme.secondary)
             .padding(.horizontal, 11)
             .frame(height: 34)
-            .background(
-                isSelected ? Theme.ink : (isHovered ? Theme.rowHover : Color.clear),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-            )
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Theme.ink)
+                        .matchedGeometryEffect(
+                            id: "settings-sidebar-active",
+                            in: sidebarSelectionNamespace,
+                            isSource: !Motion.reduceMotion
+                        )
+                } else if isHovered {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Theme.rowHover)
+                }
+            }
             .padding(.horizontal, 10)
             .contentShape(Rectangle())
         }
@@ -211,7 +210,6 @@ struct SettingsRootView: View {
                     Text(tab.rawValue)
                         .font(Theme.pageTitleFont)
                         .foregroundStyle(Theme.ink)
-                    FogPillBadge(tab.monoTag, style: .frost, compact: true)
                     Spacer(minLength: 0)
                 }
 

@@ -49,7 +49,7 @@ final class ToolWindowManager: NSObject, ToolDocumentProviding {
         store.activate(document.id); lastActive = document.id
         NSApp.activate(ignoringOtherApps: true)
         window.deminiaturize(nil)
-        controller.showWindow(nil); window.makeKeyAndOrderFront(nil)
+        FogWindowMotion.present(window)
         usage.recordUse(of: document.kind.launcherKey)
     }
     func newWindow(kind: ToolKind) { openTool(ToolOpenRequest(kind: kind)) }

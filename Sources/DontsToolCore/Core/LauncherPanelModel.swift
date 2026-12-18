@@ -678,13 +678,20 @@ public final class LauncherPanelModel: ObservableObject {
             Performance.end(searchInterval)
             self.searchInterval = nil
         }
+        let previousRoute = resolvedKeywordRoute
         resolvedKeywordRoute = update.keywordRoute
         let reset = shouldResetFocus
         shouldResetFocus = false
 
-        // 同查询原地刷新（如 keepPanelOpen 杀进程/关标签）进入慢速插件阶段时，
-        // 保留既有列表与 focusTarget 避免白屏闪烁及焦点重置，待慢速结果返回后原地替换。
-        if !reset, update.status.isSearching, update.items.isEmpty, !self.items.isEmpty {
+        // 同查询原地刷新（!reset），或仍在同一插件/关键词作用域内继续键入过滤进入慢速阶段且 fast 结果为空时，
+        // 保留既有列表，避免每次按键先清空成 loading 占位再弹回结果造成剧烈闪烁与窗口抽动。
+        let sameKeywordProviderScope = previousRoute != nil
+            && previousRoute?.providerID == update.keywordRoute?.providerID
+        if update.status.isSearching, update.items.isEmpty, !self.items.isEmpty, (!reset || sameKeywordProviderScope) {
+            if reset {
+                // 延迟到慢速结果真正返回时再重置焦点并滚回顶部。
+                shouldResetFocus = true
+            }
             self.status = update.status
             self.statusNotice = nil
             return

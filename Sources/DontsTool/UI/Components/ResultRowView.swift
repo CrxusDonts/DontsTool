@@ -95,13 +95,6 @@ struct ResultRowView: View {
             .buttonStyle(LauncherPressStyle())
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
-
-            if let action = item.fileAction(.reveal), let onSecondaryExecute {
-                fileButton(action, title: "定位", shortcut: "⌘↵", execute: onSecondaryExecute)
-            }
-            if let action = item.fileAction(.copyPath), let onCopyFilePath {
-                fileButton(action, title: "复制路径", shortcut: "⌘⇧C", execute: onCopyFilePath)
-            }
         }
         .padding(.horizontal, Metrics.rowHorizontalInset)
         .frame(height: Metrics.rowHeight)
@@ -110,29 +103,6 @@ struct ResultRowView: View {
         .onHover { isHovered = $0 }
         .animation(Motion.hoverEasing, value: isHovered)
         .accessibilityElement(children: .contain)
-    }
-
-    private func fileButton(_ action: ItemAction, title: String, shortcut: String, execute: @escaping () -> Void) -> some View {
-        Button(action: execute) {
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.secondary)
-                FogKeyCap(shortcut)
-            }
-            .fixedSize()
-            .padding(.horizontal, 7)
-            .frame(height: 24)
-            .background(Theme.controlFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.controlSubtleBorder, lineWidth: 0.5))
-            .clipShape(Capsule())
-        }
-        .buttonStyle(LauncherPressStyle())
-        .help("\(action.title)（\(shortcut)）")
-        .accessibilityLabel("\(action.title)：\(item.title)")
-        .opacity(isSelected || isHovered ? 1 : 0)
-        .allowsHitTesting(isSelected || isHovered)
-        .accessibilityHidden(!isSelected && !isHovered)
     }
 
     @ViewBuilder

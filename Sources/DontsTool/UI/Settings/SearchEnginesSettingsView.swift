@@ -49,23 +49,25 @@ struct SearchEnginesSettingsView: View {
                     .foregroundStyle(Theme.statusReady)
             }
 
-            SettingsGroup(caption: "default_engine // 默认引擎") {
+            SettingsGroup(caption: "默认引擎") {
                 SettingsRow(title: "网页搜索回退", subtitle: "无本地强命中时使用此引擎提供网页搜索结果") {
-                    Picker("默认搜索引擎", selection: Binding(
-                        get: { store.configuration.defaultEngineID },
-                        set: { id in change { $0.defaultEngineID = id } }
-                    )) {
-                        ForEach(store.configuration.enabledEngines) { engine in
-                            Text(engine.name).tag(engine.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 155)
+                    FogSelectField(
+                        options: store.configuration.enabledEngines.map {
+                            FogSelectOption($0.id, title: $0.name)
+                        },
+                        selection: Binding(
+                            get: { store.configuration.defaultEngineID },
+                            set: { id in change { $0.defaultEngineID = id } }
+                        ),
+                        alignment: .trailing,
+                        minMenuWidth: 160,
+                        accessibilityLabel: "默认搜索引擎"
+                    )
+                    .frame(width: 160)
                 }
             }
 
-            SettingsGroup(caption: "engines // 已配置引擎") {
+            SettingsGroup(caption: "已配置引擎") {
                 ForEach(Array(store.configuration.engines.enumerated()), id: \.element.id) { index, engine in
                     if index > 0 { SettingsDivider() }
                     HStack(alignment: .center, spacing: 12) {
@@ -267,7 +269,7 @@ struct SearchEngineEditor: View {
                 }
             }
 
-            SettingsGroup(caption: "preview // 预览网址") {
+            SettingsGroup(caption: "预览网址") {
                 SettingsRow(title: "测试词") {
                     SettingsTextField(placeholder: "预览搜索内容", text: $previewQuery, width: 340)
                         .accessibilityLabel("预览搜索内容")

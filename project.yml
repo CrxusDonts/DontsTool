@@ -88,6 +88,7 @@ targets:
       - path: Sources/DontsTool/UI/DesignSystem/Motion.swift
       - path: Sources/DontsTool/UI/DesignSystem/Metrics.swift
       - path: Sources/DontsTool/UI/DesignSystem/FogComponents.swift
+      - path: Sources/DontsTool/UI/DesignSystem/FogDropdownMenu.swift
       - path: Sources/DontsTool/UI/Components
       - path: Sources/DontsTool/UI/Launcher/LauncherPanelView.swift
       - path: Sources/DontsTool/Shell/SearchField.swift

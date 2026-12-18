@@ -27,7 +27,7 @@ final class TranslationLanguageWindow: NSObject, NSWindowDelegate {
         if self.window == nil { window.center() }
         self.window = window
         NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        FogWindowMotion.present(window)
     }
 
     func close() { window?.close() }

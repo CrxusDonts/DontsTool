@@ -25,16 +25,11 @@ struct SelectionTranslationView: View {
 
     private var topBar: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                FogSlashMark(size: 13)
-                Text(controller.gestureVerificationShown ? "hold" : "tr")
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Theme.ink)
-            }
+            Text(controller.gestureVerificationShown ? "长按验证" : "划词翻译")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.ink)
 
-            if controller.gestureVerificationShown {
-                FogPillBadge("长按验证", style: .organic(.sage), compact: true)
-            } else {
+            if !controller.gestureVerificationShown {
                 FogPillBadge(targetLabel, style: .organic(.mist), compact: true)
             }
 
@@ -95,8 +90,8 @@ struct SelectionTranslationView: View {
                         .font(Theme.rowSubtitleFont)
                         .foregroundStyle(Theme.secondary)
                 } else {
-                    Text("source // 原文")
-                        .font(Theme.monoCaptionFont)
+                    Text("原文")
+                        .font(Theme.groupCaptionFont)
                         .foregroundStyle(Theme.tertiary)
                     Text(session.input)
                         .font(.system(size: 12))
@@ -107,8 +102,8 @@ struct SelectionTranslationView: View {
 
                     Theme.hairline.frame(height: 0.5).padding(.vertical, 4)
 
-                    Text("target // \(targetLabel)")
-                        .font(Theme.monoCaptionFont)
+                    Text("译文（\(targetLabel)）")
+                        .font(Theme.groupCaptionFont)
                         .foregroundStyle(Theme.tertiary)
 
                     if session.isRunning {
@@ -206,10 +201,10 @@ struct SelectionTranslationView: View {
 
             Text(
                 controller.pinned
-                    ? "pinned · ⌘P 取消固定 · esc 关闭"
-                    : "hold \(controller.holdDelayLabel) · ⌘P 固定 · esc 关闭"
+                    ? "已固定 · ⌘P 取消固定 · Esc 关闭"
+                    : "长按 \(controller.holdDelayLabel) · ⌘P 固定 · Esc 关闭"
             )
-            .font(.system(size: 10, design: .monospaced))
+            .font(.system(size: 10.5))
             .foregroundStyle(Theme.tertiary)
         }
         .padding(.horizontal, 12)

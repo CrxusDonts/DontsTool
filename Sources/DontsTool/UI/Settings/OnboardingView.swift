@@ -14,7 +14,7 @@ struct OnboardingView: View {
     var body: some View {
         FogCardStack(
             cornerRadius: Metrics.panelCornerRadius,
-            backLabels: ["01_hotkey", "02_privacy"],
+            backLabels: ["", ""],
             showsShadow: true
         ) {
             ZStack(alignment: .topTrailing) {
@@ -23,9 +23,9 @@ struct OnboardingView: View {
 
                 VStack(alignment: .leading, spacing: 11) {
                     HStack(spacing: 8) {
-                        Text("// dontstool · welcome")
-                            .font(Theme.monoCaptionFont)
-                            .foregroundStyle(Theme.tertiary)
+                        Text("DontsTool")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.secondary)
                         Spacer(minLength: 4)
                         FogPillBadge("v\(appVersion)", style: .fog, compact: true)
                     }

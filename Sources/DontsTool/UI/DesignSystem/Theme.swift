@@ -277,11 +277,11 @@ enum Theme {
     static let toastBorder = cardBorder
 
     static let searchFont = searchInputFont
-    static let groupCaptionFont = monoCaptionFont
-    static let footerFont = monoCaptionFont
+    static let groupCaptionFont = Font.system(size: 11.5, weight: .medium)
+    static let footerFont = Font.system(size: 11, weight: .regular)
     static let capsuleFont = Font.system(size: 11.5, weight: .medium)
     static let settingsTitleFont = pageTitleFont
-    static let sectionCaptionFont = monoCaptionFont
+    static let sectionCaptionFont = groupCaptionFont
     static let settingTitleFont = rowTitleFont
     static let settingSubtitleFont = rowSubtitleFont
 }

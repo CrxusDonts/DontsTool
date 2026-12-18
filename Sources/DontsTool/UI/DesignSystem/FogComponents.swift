@@ -213,7 +213,7 @@ struct FogSlashMark: View {
     }
 }
 
-/// 侧栏与页眉共用的小写 `// dontstool` 品牌标尺。
+/// 侧栏与页眉共用的品牌标题。
 struct FogBrandHeader: View {
     var subtitle: String? = nil
     var trailing: String? = nil
@@ -221,8 +221,8 @@ struct FogBrandHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text("// dontstool")
-                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                Text("DontsTool")
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                 if let trailing {
                     Spacer(minLength: 4)
@@ -231,16 +231,16 @@ struct FogBrandHeader: View {
                         .foregroundStyle(Theme.tertiary)
                 }
             }
-            if let subtitle {
+            if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(Theme.monoCaptionFont)
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(Theme.tertiary)
             }
         }
     }
 }
 
-/// 小写 SF Mono 分区标尺（如 `tools // 工具与入口`）。
+/// 分区标题栏（优先展示中文 `title`，无 `title` 时回退 `prefix`）。
 struct FogSectionHeader: View {
     let prefix: String
     var title: String? = nil
@@ -248,19 +248,14 @@ struct FogSectionHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let title, !title.isEmpty {
-                Text("\(prefix) // \(title)")
-                    .font(Theme.monoCaptionFont)
-                    .foregroundStyle(Theme.tertiary)
-            } else {
-                Text(prefix)
-                    .font(Theme.monoCaptionFont)
-                    .foregroundStyle(Theme.tertiary)
-            }
+            let displayText = (title?.isEmpty == false) ? title! : prefix
+            Text(displayText)
+                .font(Theme.groupCaptionFont)
+                .foregroundStyle(Theme.tertiary)
             Spacer(minLength: 4)
             if let trailing {
                 Text(trailing)
-                    .font(Theme.monoCaptionFont)
+                    .font(Theme.groupCaptionFont)
                     .foregroundStyle(Theme.tertiary)
             }
         }
@@ -383,6 +378,7 @@ struct FogPillBadge: View {
             Capsule()
                 .strokeBorder(borderColor, lineWidth: borderWidth)
         )
+        .clipShape(Capsule())
     }
 
     private var dotTone: FogStatusDot.Tone? {
@@ -486,6 +482,8 @@ struct FogInkButtonStyle: ButtonStyle {
                 isEnabled ? Theme.ink : Theme.ink.opacity(0.35),
                 in: Capsule()
             )
+            .clipShape(Capsule())
+            .contentShape(Capsule())
             .scaleEffect(configuration.isPressed && !Motion.reduceMotion ? 0.985 : 1)
             .animation(Motion.pressEasing, value: configuration.isPressed)
     }
@@ -503,8 +501,42 @@ struct FogSecondaryButtonStyle: ButtonStyle {
             .padding(.vertical, compact ? 5 : 7)
             .background(Theme.controlFill, in: Capsule())
             .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+            .clipShape(Capsule())
+            .contentShape(Capsule())
             .scaleEffect(configuration.isPressed && !Motion.reduceMotion ? 0.985 : 1)
             .animation(Motion.pressEasing, value: configuration.isPressed)
+    }
+}
+
+/// Fog Stack 紧凑复选胶囊样式（替代底栏与工具条中的 macOS 原生 `.checkbox`）。
+struct FogCheckToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            withAnimation(Motion.hoverEasing) {
+                configuration.isOn.toggle()
+            }
+        } label: {
+            HStack(spacing: 5) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(configuration.isOn ? Theme.ink : Theme.controlFill)
+                        .frame(width: 13, height: 13)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(configuration.isOn ? Color.clear : Theme.controlBorder, lineWidth: 0.75)
+                        .frame(width: 13, height: 13)
+                    if configuration.isOn {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(Theme.onInk)
+                    }
+                }
+                configuration.label
+                    .font(Theme.monoCaptionFont)
+                    .foregroundStyle(configuration.isOn ? Theme.ink : Theme.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FogPressStyle())
     }
 }
 

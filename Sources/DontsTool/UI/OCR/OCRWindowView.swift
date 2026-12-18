@@ -374,30 +374,49 @@ struct OCRWindowView: View {
                 }
 
                 if let onSaveToNote {
-                    Menu {
-                        Button("追加截图到今日速记") { onSaveToNote(false, false) }
-                        if session.hasOutput {
-                            Button("追加截图与识别结果到今日速记") { onSaveToNote(true, false) }
+                    FogDropdownMenu(
+                        alignment: .trailing,
+                        minWidth: 224,
+                        isDisabled: session.image == nil,
+                        accessibilityLabel: "保存至便笺",
+                        items: {
+                            var list: [FogMenuItem] = [
+                                .action(id: "today-image", title: "追加截图到今日速记", systemImage: "photo") {
+                                    onSaveToNote(false, false)
+                                }
+                            ]
+                            if session.hasOutput {
+                                list.append(
+                                    .action(id: "today-both", title: "追加截图与识别结果到今日速记", systemImage: "doc.text.image") {
+                                        onSaveToNote(true, false)
+                                    }
+                                )
+                            }
+                            list.append(.divider(id: "sep"))
+                            list.append(
+                                .action(id: "new-image", title: "截图存为新便笺", systemImage: "square.and.pencil") {
+                                    onSaveToNote(false, true)
+                                }
+                            )
+                            if session.hasOutput {
+                                list.append(
+                                    .action(id: "new-both", title: "截图与识别结果存为新便笺", systemImage: "note.text.badge.plus") {
+                                        onSaveToNote(true, true)
+                                    }
+                                )
+                            }
+                            return list
                         }
-                        Divider()
-                        Button("截图存为新便笺") { onSaveToNote(false, true) }
-                        if session.hasOutput {
-                            Button("截图与识别结果存为新便笺") { onSaveToNote(true, true) }
-                        }
-                    } label: {
+                    ) { isOpen in
                         Image(systemName: "note.text.badge.plus")
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(session.image == nil ? Theme.quaternary : Theme.secondary)
+                            .foregroundStyle(session.image == nil ? Theme.quaternary : (isOpen ? Theme.ink : Theme.secondary))
+                            .frame(width: 26, height: 24)
+                            .background(isOpen ? Theme.rowSelected : Theme.pillIdleFill.opacity(0.65), in: Circle())
+                            .overlay(Circle().strokeBorder(isOpen ? Theme.ink.opacity(0.24) : Theme.cardBorder, lineWidth: 0.75))
+                            .contentShape(Circle())
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .tint(Theme.secondary)
-                    .frame(width: 26, height: 24)
-                    .background(Theme.pillIdleFill.opacity(0.65), in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
-                    .disabled(session.image == nil)
                     .help("保存截图或识别结果到便笺")
-                    .accessibilityLabel("保存至便笺")
                     .fixedSize()
                 }
 
@@ -533,18 +552,18 @@ struct OCRWindowView: View {
 
     private var statusBar: some View {
         HStack(spacing: 8) {
-            Text("// ocr")
-                .font(Theme.monoCaptionFont)
+            Text("OCR 识图")
+                .font(Theme.footerFont.weight(.medium))
                 .foregroundStyle(Theme.tertiary)
 
             Text("·")
-                .font(Theme.monoCaptionFont)
+                .font(Theme.footerFont)
                 .foregroundStyle(Theme.tertiary)
 
             Text(session.didAutoCopy
                  ? "已自动复制到剪贴板 · ⌘V 粘贴新图即可连续识别"
                  : (session.autoCopy ? "自动复制已开启" : "⌘V 粘贴新图即可连续识别"))
-                .font(Theme.monoCaptionFont)
+                .font(Theme.footerFont)
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -552,8 +571,7 @@ struct OCRWindowView: View {
             Spacer(minLength: 8)
 
             Toggle("识别后自动复制", isOn: $session.autoCopy)
-                .toggleStyle(.checkbox)
-                .tint(Theme.ink)
+                .toggleStyle(FogCheckToggleStyle())
 
             Text("·").font(Theme.monoCaptionFont).foregroundStyle(Theme.tertiary)
 

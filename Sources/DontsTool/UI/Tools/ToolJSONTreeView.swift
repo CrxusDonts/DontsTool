@@ -231,9 +231,7 @@ struct ToolJSONTreeView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
-                Text(selectedNode.kind.displayName)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Self.kindColor(for: selectedNode.kind))
+                FogPillBadge(selectedNode.kind.displayName, style: .fog, compact: true)
                 Button {
                     onCopyText(selectedNode.id)
                 } label: {

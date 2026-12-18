@@ -94,8 +94,8 @@ struct LocalNoteSidebarView: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if state.showingTrash {
                         HStack {
-                            Text("trash // 最近删除")
-                                .font(Theme.monoCaptionFont)
+                            Text("最近删除")
+                                .font(Theme.groupCaptionFont)
                                 .foregroundStyle(Theme.tertiary)
                             Spacer()
                             Button("返回") {
@@ -103,7 +103,7 @@ struct LocalNoteSidebarView: View {
                                 state.previewingTrashedID = nil
                             }
                             .buttonStyle(FogPressStyle())
-                            .font(Theme.monoCaptionFont)
+                            .font(Theme.groupCaptionFont)
                             .foregroundStyle(Theme.secondary)
                         }
                         .padding(.horizontal, 8)
@@ -136,13 +136,13 @@ struct LocalNoteSidebarView: View {
                         }
                     } else {
                         if !pinnedNotes.isEmpty {
-                            sidebarSectionCaption("pinned // 置顶")
+                            sidebarSectionCaption("置顶")
                             ForEach(pinnedNotes) { note in
                                 activeNoteRow(note)
                             }
                         }
                         if !recentNotes.isEmpty {
-                            sidebarSectionCaption(pinnedNotes.isEmpty ? "notes // 全部便笺" : "recent // 最近")
+                            sidebarSectionCaption(pinnedNotes.isEmpty ? "全部便笺" : "最近")
                             ForEach(recentNotes) { note in
                                 activeNoteRow(note)
                             }
@@ -219,7 +219,7 @@ struct LocalNoteSidebarView: View {
 
     private func sidebarSectionCaption(_ title: String) -> some View {
         Text(title)
-            .font(Theme.monoCaptionFont)
+            .font(Theme.groupCaptionFont)
             .foregroundStyle(Theme.tertiary)
             .padding(.horizontal, 8)
             .padding(.top, 8)

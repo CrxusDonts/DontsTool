@@ -93,3 +93,40 @@ enum Motion {
         return 3 * inverse * inverse * t * 0.8 + 3 * inverse * t * t + t * t * t
     }
 }
+
+/// 统一全应用独立窗口（AI 快问 / OCR / 工具工作台 / 便笺 / 设置 / 引导页）的 Fog Stack 入场动效：
+/// 仅在窗口首次展示或从隐藏态唤出时执行 160ms `alpha 0→1` + `6pt` 上浮，与主启动器 `PanelTransitionDriver` 保持同一物理曲线；
+/// 已可见窗口仅置前不重复闪烁，并严格遵循系统「减少动态效果」。
+@MainActor
+enum FogWindowMotion {
+    static func present(_ window: NSWindow, rise: CGFloat = 6, makeKey: Bool = true) {
+        let wasVisible = window.isVisible
+        if wasVisible || Motion.reduceMotion {
+            window.alphaValue = 1
+            if makeKey {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                window.orderFront(nil)
+            }
+            return
+        }
+
+        let targetFrame = window.frame
+        var startFrame = targetFrame
+        startFrame.origin.y -= rise
+        window.setFrame(startFrame, display: false)
+        window.alphaValue = 0
+        if makeKey {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderFront(nil)
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.duration(160)
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            context.allowsImplicitAnimation = false
+            window.animator().alphaValue = 1
+            window.animator().setFrame(targetFrame, display: true)
+        }
+    }
+}

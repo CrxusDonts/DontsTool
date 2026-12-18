@@ -36,9 +36,9 @@ struct QuickAISidebarView: View {
             }
         }
         var sections: [(String, [QuickAIConversationRecord])] = []
-        if !today.isEmpty { sections.append(("today // 今天", today)) }
-        if !yesterday.isEmpty { sections.append(("yesterday // 昨天", yesterday)) }
-        if !earlier.isEmpty { sections.append(("earlier // 更早", earlier)) }
+        if !today.isEmpty { sections.append(("今天", today)) }
+        if !yesterday.isEmpty { sections.append(("昨天", yesterday)) }
+        if !earlier.isEmpty { sections.append(("更早", earlier)) }
         return sections
     }
 
@@ -110,7 +110,7 @@ struct QuickAISidebarView: View {
                         .foregroundStyle(Theme.ink)
                     if query.isEmpty {
                         Text("发送消息后将自动保存在本机")
-                            .font(Theme.monoCaptionFont)
+                            .font(Theme.rowSubtitleFont)
                             .foregroundStyle(Theme.tertiary)
                     }
                     Spacer()
@@ -122,7 +122,7 @@ struct QuickAISidebarView: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(grouped, id: \.title) { section in
                             Text(section.title)
-                                .font(Theme.monoCaptionFont)
+                                .font(Theme.groupCaptionFont)
                                 .foregroundStyle(Theme.tertiary)
                                 .padding(.horizontal, 10)
                                 .padding(.top, 10)
@@ -142,25 +142,34 @@ struct QuickAISidebarView: View {
             Theme.hairline.frame(height: 0.5)
 
             HStack {
-                Text("// \(history.conversations.count) 条对话")
-                    .font(Theme.monoCaptionFont)
+                Text("\(history.conversations.count) 条对话")
+                    .font(Theme.footerFont)
                     .monospacedDigit()
                     .foregroundStyle(Theme.tertiary)
                 Spacer()
                 if !history.conversations.isEmpty {
-                    Menu {
-                        Button("清空全部历史", role: .destructive) {
-                            history.clearAll()
+                    FogDropdownMenu(
+                        alignment: .trailing,
+                        minWidth: 148,
+                        accessibilityLabel: "更多历史操作",
+                        items: {
+                            [
+                                .action(id: "clear-all", title: "清空全部历史", systemImage: "trash", isDestructive: true) {
+                                    history.clearAll()
+                                }
+                            ]
                         }
-                    } label: {
+                    ) { isOpen in
                         Image(systemName: "ellipsis")
                             .font(.system(size: 11.5))
-                            .foregroundStyle(Theme.secondary)
+                            .foregroundStyle(isOpen ? Theme.ink : Theme.secondary)
                             .frame(width: 22, height: 20)
+                            .background(
+                                isOpen ? Theme.rowSelected : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            )
                             .contentShape(Rectangle())
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
                     .fixedSize()
                     .help("更多历史操作")
                 }

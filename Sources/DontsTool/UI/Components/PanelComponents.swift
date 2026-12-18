@@ -150,7 +150,7 @@ struct GroupHeader: View {
     }
 }
 
-/// 30pt 底栏：`// dontstool · ready` + 状态/更新胶囊 + 上下文动态键位图例。
+/// 30pt 底栏：品牌名 + 动态状态/更新胶囊 + 上下文键位图例。
 struct PanelFooterView: View {
     let statusText: String?
     let isWarning: Bool
@@ -168,58 +168,41 @@ struct PanelFooterView: View {
     var hasAttachment: Bool = false
     var isPreviewExpanded: Bool = false
 
-    @State private var isSearchPulseDimmed = false
-
     var body: some View {
         HStack(spacing: 6) {
             HStack(spacing: 5) {
-                Text("// dontstool")
-                    .font(Theme.monoCaptionFont.weight(.medium))
-                    .foregroundStyle(Theme.secondary)
+                Text("DontsTool")
+                    .font(Theme.footerFont.weight(.medium))
+                    .foregroundStyle(Theme.tertiary)
                     .fixedSize()
                 if isActionPanelOpen {
                     footerSeparator
-                    Text("action_stack")
-                        .font(Theme.monoCaptionFont)
+                    Text("操作")
+                        .font(Theme.footerFont)
                         .foregroundStyle(Theme.tertiary)
                 } else if isComposing {
                     footerSeparator
-                    Text("composing · 输入完成后搜索")
-                        .font(Theme.monoCaptionFont)
+                    Text("输入完成后搜索")
+                        .font(Theme.footerFont)
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                 } else if isSearching {
                     footerSeparator
-                    Circle()
-                        .fill(Theme.tertiary)
-                        .frame(width: 5, height: 5)
-                        .opacity(isSearchPulseDimmed && !Motion.reduceMotion ? 0.35 : 1)
-                        .onAppear {
-                            guard !Motion.reduceMotion else { return }
-                            withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) {
-                                isSearchPulseDimmed = true
-                            }
-                        }
-                        .onDisappear { isSearchPulseDimmed = false }
-                    Text("searching · \(statusText ?? "")")
-                        .font(Theme.monoCaptionFont)
+                    FogSearchingPulseDot()
+                    Text(statusText ?? "正在搜索…")
+                        .font(Theme.footerFont)
                         .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 } else if let statusText {
                     footerSeparator
                     Text(statusText)
-                        .font(Theme.monoCaptionFont)
+                        .font(Theme.footerFont)
                         .foregroundStyle(isWarning ? Theme.statusWarning : Theme.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 } else if let availableUpdateVersion {
                     updatePill(version: availableUpdateVersion)
-                } else {
-                    footerSeparator
-                    Text("ready")
-                        .font(Theme.monoCaptionFont)
-                        .foregroundStyle(Theme.tertiary)
                 }
             }
 
@@ -242,10 +225,20 @@ struct PanelFooterView: View {
                     legend(keys: ["⌘⎋"], label: "首页")
                     spacerDot
                     legend(keys: ["esc"], label: "返回")
+                } else if isInEmptyArgumentKeywordScope,
+                          let item = selectedItem,
+                          item.resolvedSecondaryAction != nil || item.copyTargetAction != nil {
+                    dynamicSelectionLegends(for: item, trailingExitKey: "⌫", trailingExitLabel: "返回")
+                } else if isInEmptyArgumentKeywordScope, let item = selectedItem {
+                    legend(keys: ["↵"], label: Self.compactActionLabel(item.primaryAction?.title, fallback: "执行"))
+                    spacerDot
+                    actionDrawerButton
+                    spacerDot
+                    legend(keys: ["⌫"], label: "退回首页")
                 } else if isInEmptyArgumentKeywordScope {
                     legend(keys: ["⌫"], label: "退回首页")
                     spacerDot
-                    legend(keys: ["⌘⎋"], label: "归零")
+                    legend(keys: ["⌘⎋"], label: "首页")
                     spacerDot
                     legend(keys: ["esc"], label: "清空")
                 } else if selectedItem?.fileAction(.copyPath) != nil {
@@ -263,7 +256,7 @@ struct PanelFooterView: View {
                           item.resolvedSecondaryAction != nil || item.copyTargetAction != nil {
                     dynamicSelectionLegends(for: item)
                 } else if isDefaultList {
-                    legend(keys: ["←→"], label: "胶囊")
+                    legend(keys: ["←→"], label: "应用")
                     spacerDot
                     legend(keys: ["↑↓"], label: "选择")
                     spacerDot
@@ -290,7 +283,11 @@ struct PanelFooterView: View {
     }
 
     @ViewBuilder
-    private func dynamicSelectionLegends(for item: SearchItem) -> some View {
+    private func dynamicSelectionLegends(
+        for item: SearchItem,
+        trailingExitKey: String = "esc",
+        trailingExitLabel: String = "清空"
+    ) -> some View {
         let primaryLabel = Self.compactActionLabel(item.primaryAction?.title, fallback: "执行")
         let secondary = item.resolvedSecondaryAction
         let copyTarget = item.copyTargetAction
@@ -308,7 +305,7 @@ struct PanelFooterView: View {
         spacerDot
         actionDrawerButton
         spacerDot
-        legend(keys: ["esc"], label: "清空")
+        legend(keys: [trailingExitKey], label: trailingExitLabel)
     }
 
     static func compactActionLabel(_ raw: String?, fallback: String) -> String {
@@ -330,7 +327,8 @@ struct PanelFooterView: View {
             "在默认浏览器打开": "打开",
             "打开链接": "打开",
             "在终端中打开": "终端打开",
-            "用 IDEA 打开": "打开"
+            "用 IDEA 打开": "IDEA 打开",
+            "用 OpenIDEA 打开": "OpenIDEA"
         ]
         if let mapped = mappings[normalized] {
             return mapped
@@ -411,7 +409,7 @@ struct PanelFooterView: View {
                 ForEach(keys, id: \.self) { FogKeyCap($0) }
             }
             Text(label)
-                .font(Theme.monoCaptionFont)
+                .font(Theme.footerFont)
                 .foregroundStyle(Theme.tertiary)
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -462,8 +460,8 @@ struct ActionPaletteView: View {
 
     private var drawerHeader: some View {
         HStack(spacing: 8) {
-            Text("action_stack //")
-                .font(Theme.monoCaptionFont)
+            Text("操作")
+                .font(Theme.groupCaptionFont)
                 .foregroundStyle(Theme.tertiary)
             if let itemIcon {
                 IconTile(icon: itemIcon, size: 16, symbolSize: 10.5, glyphSize: 8.5)
@@ -611,5 +609,31 @@ struct ProgressSpinner: View {
     var body: some View {
         ProgressView()
             .controlSize(.small)
+    }
+}
+
+/// 独立隔离的搜索脉冲圆点：将 `repeatForever` 动画作用域锁在圆点自身，避免污染底栏文本与键帽布局事务。
+private struct FogSearchingPulseDot: View {
+    @State private var isDimmed = false
+
+    var body: some View {
+        Circle()
+            .fill(Theme.tertiary)
+            .frame(width: 5, height: 5)
+            .opacity(isDimmed && !Motion.reduceMotion ? 0.35 : 1)
+            .animation(
+                Motion.reduceMotion
+                    ? nil
+                    : .easeInOut(duration: 0.7).repeatForever(autoreverses: true),
+                value: isDimmed
+            )
+            .onAppear {
+                if !Motion.reduceMotion {
+                    isDimmed = true
+                }
+            }
+            .onDisappear {
+                isDimmed = false
+            }
     }
 }

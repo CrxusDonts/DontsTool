@@ -6,7 +6,7 @@ struct ToolsSettingsTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SettingsGroup(caption: "built_in // 内置工具开关") {
+            SettingsGroup(caption: "内置工具开关") {
                 ForEach(Array(providerEntries.enumerated()), id: \.offset) { offset, entry in
                     if offset > 0 { SettingsDivider() }
                     SettingsRow(title: entry.name, subtitle: entry.hint) {
@@ -20,8 +20,8 @@ struct ToolsSettingsTabView: View {
                 }
             }
 
-            Text("// 微内核内置热路径工具零外部进程依赖，可按需启停")
-                .font(Theme.monoCaptionFont)
+            Text("内置工具均在本机直接运行，可按需开启或关闭")
+                .font(Theme.rowSubtitleFont)
                 .foregroundStyle(Theme.tertiary)
                 .padding(.horizontal, 4)
         }

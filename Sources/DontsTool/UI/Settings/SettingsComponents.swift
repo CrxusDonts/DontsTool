@@ -43,7 +43,7 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(caption)
-                .font(Theme.monoCaptionFont)
+                .font(Theme.groupCaptionFont)
                 .foregroundStyle(Theme.secondary)
                 .padding(.horizontal, 4)
 

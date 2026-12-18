@@ -52,8 +52,10 @@ struct QuickAIWindowView: View {
                     }
                 )
                 .frame(width: Metrics.workspaceSidebarWidth)
+                .transition(.move(edge: .leading).combined(with: .opacity))
 
                 Theme.hairline.frame(width: 0.5)
+                    .transition(.opacity)
             }
 
             VStack(spacing: 0) {
@@ -65,6 +67,8 @@ struct QuickAIWindowView: View {
             }
             .background(Theme.canvas)
         }
+        .clipped()
+        .animation(Motion.switchEasing, value: windowState.isSidebarVisible)
         .ignoresSafeArea(.container, edges: .top)
         .background(Theme.canvas)
         .foregroundStyle(Theme.ink)
@@ -237,7 +241,7 @@ struct QuickAIWindowView: View {
     private var unconfiguredPlaceholder: some View {
         VStack(spacing: 14) {
             Spacer()
-            FogCardStack(cornerRadius: Metrics.paneCornerRadius, backLabels: ["// quick_ai"], showsShadow: true) {
+            FogCardStack(cornerRadius: Metrics.paneCornerRadius, backLabels: [""], showsShadow: true) {
                 VStack(spacing: 14) {
                     ZStack {
                         RoundedRectangle(cornerRadius: Metrics.organicInsetRadius, style: .continuous)
@@ -294,14 +298,14 @@ struct QuickAIWindowView: View {
                 .font(Theme.bodyFont)
                 .foregroundStyle(Theme.secondary)
             HStack(spacing: 6) {
-                Text("// \(session.activeModelDisplay)")
-                    .font(Theme.monoCaptionFont)
+                Text(session.activeModelDisplay)
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(Theme.tertiary)
                 Text("·")
-                    .font(Theme.monoCaptionFont)
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(Theme.tertiary)
-                Text("local_history")
-                    .font(Theme.monoCaptionFont)
+                Text("对话历史仅保存在本机")
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(Theme.tertiary)
             }
             Spacer()
@@ -354,8 +358,8 @@ struct QuickAIWindowView: View {
     private func userMessageCard(_ message: QuickAIMessage) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("// you")
-                    .font(Theme.monoCaptionFont)
+                Text("你")
+                    .font(Theme.groupCaptionFont)
                     .foregroundStyle(Theme.secondary)
                 Spacer()
                 copyButton(for: message, label: "复制")
@@ -399,14 +403,14 @@ struct QuickAIWindowView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 FogStatusDot(tone: message.isStreaming ? .ready : .neutral, size: 5.5)
-                Text("// ai")
-                    .font(Theme.monoCaptionFont)
+                Text("AI")
+                    .font(Theme.groupCaptionFont)
                     .foregroundStyle(Theme.secondary)
                 if message.isStreaming {
                     ProgressView()
                         .controlSize(.mini)
-                    Text("streaming…")
-                        .font(Theme.monoCaptionFont)
+                    Text("生成中…")
+                        .font(Theme.rowSubtitleFont)
                         .foregroundStyle(Theme.tertiary)
                 }
                 Spacer()
@@ -421,7 +425,7 @@ struct QuickAIWindowView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 10.5))
                             Text("重试")
-                                .font(Theme.monoCaptionFont)
+                                .font(.system(size: 11, weight: .medium))
                         }
                         .foregroundStyle(Theme.secondary)
                         .padding(.horizontal, 8)
@@ -478,7 +482,7 @@ struct QuickAIWindowView: View {
                 Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 10.5))
                 Text(isCopied ? "已复制" : label)
-                    .font(Theme.monoCaptionFont)
+                    .font(.system(size: 11, weight: .medium))
             }
             .foregroundStyle(isCopied ? Theme.statusReady : Theme.secondary)
             .padding(.horizontal, 8)
@@ -562,26 +566,31 @@ struct QuickAIWindowView: View {
                 .padding(.vertical, 4)
                 .fogSurface(cornerRadius: 12, showsShadow: false)
 
-                Menu {
-                    Button("粘贴剪贴板截图 (⌘V)") {
-                        if let image = ClipboardImageReader.readImage(from: .general) {
-                            session.attachDraftImage(image)
-                        }
+                FogDropdownMenu(
+                    alignment: .trailing,
+                    minWidth: 196,
+                    accessibilityLabel: "添加图片",
+                    items: {
+                        [
+                            .action(id: "paste-clipboard", title: "粘贴剪贴板截图 (⌘V)", systemImage: "doc.on.clipboard") {
+                                if let image = ClipboardImageReader.readImage(from: .general) {
+                                    session.attachDraftImage(image)
+                                }
+                            },
+                            .action(id: "choose-file", title: "从文件选择图片…", systemImage: "photo.on.rectangle") {
+                                chooseImageFileForComposer()
+                            }
+                        ]
                     }
-                    Button("从文件选择图片…") {
-                        chooseImageFileForComposer()
-                    }
-                } label: {
+                ) { isOpen in
                     Image(systemName: "photo.badge.plus")
                         .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(Theme.secondary)
+                        .foregroundStyle(isOpen ? Theme.ink : Theme.secondary)
+                        .frame(width: 34, height: 34)
+                        .background(isOpen ? Theme.rowSelected : Theme.pillIdleFill, in: Circle())
+                        .overlay(Circle().strokeBorder(isOpen ? Theme.ink.opacity(0.24) : Theme.cardBorder, lineWidth: 0.75))
+                        .contentShape(Circle())
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .tint(Theme.secondary)
-                .frame(width: 34, height: 34)
-                .background(Theme.pillIdleFill, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
                 .fixedSize()
                 .help("添加图片（粘贴剪贴板截图或从文件选择）")
 
@@ -620,8 +629,8 @@ struct QuickAIWindowView: View {
             }
 
             HStack(spacing: 6) {
-                Text("// dontstool ai")
-                    .font(Theme.monoCaptionFont)
+                Text("AI 快问")
+                    .font(Theme.footerFont.weight(.medium))
                     .foregroundStyle(Theme.tertiary)
                 Spacer()
                 composerHint(key: "↵", label: "发送")

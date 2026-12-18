@@ -94,7 +94,7 @@ struct WebsiteShortcutsSettingsView: View {
     }
 
     private func groupView(_ group: WebsiteShortcutGroup, index: Int) -> some View {
-        SettingsGroup(caption: "\(group.keyword) // \(group.name)") {
+        SettingsGroup(caption: "\(group.name)（\(group.keyword)）") {
             HStack(spacing: 8) {
                 FogPillBadge(group.keyword, style: .fog, compact: true)
                 Text("\(group.items.count) 个系统 · \(group.items.reduce(0) { $0 + $1.pages.count }) 个子页面")
@@ -102,22 +102,31 @@ struct WebsiteShortcutsSettingsView: View {
                     .foregroundStyle(Theme.secondary)
                 Spacer()
                 SettingsButton(title: "添加系统") { editing = .item(group: index) }
-                Menu {
-                    Button("编辑分组") { editing = .group(index: index, value: group) }
-                    Button("删除分组…", role: .destructive) {
-                        pendingDeletion = .init(group: index, item: nil, title: "删除“\(group.name)”及其 \(group.items.count) 个系统？")
+                FogDropdownMenu(
+                    alignment: .trailing,
+                    minWidth: 140,
+                    accessibilityLabel: "\(group.name)分组操作",
+                    items: {
+                        [
+                            .action(id: "edit", title: "编辑分组", systemImage: "pencil") {
+                                editing = .group(index: index, value: group)
+                            },
+                            .divider(id: "sep"),
+                            .action(id: "delete", title: "删除分组…", systemImage: "trash", isDestructive: true) {
+                                pendingDeletion = .init(group: index, item: nil, title: "删除“\(group.name)”及其 \(group.items.count) 个系统？")
+                            }
+                        ]
                     }
-                } label: {
+                ) { isOpen in
                     Image(systemName: "ellipsis")
                         .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondary)
+                        .foregroundStyle(isOpen ? Theme.ink : Theme.secondary)
                         .frame(width: 24, height: 24)
-                        .background(Theme.controlFill, in: Circle())
+                        .background(isOpen ? Theme.rowSelected : Theme.controlFill, in: Circle())
+                        .overlay(Circle().strokeBorder(isOpen ? Theme.ink.opacity(0.22) : Color.clear, lineWidth: 0.75))
                 }
-                .menuStyle(.borderlessButton)
                 .fixedSize()
                 .help("分组操作")
-                .accessibilityLabel("\(group.name)分组操作")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)

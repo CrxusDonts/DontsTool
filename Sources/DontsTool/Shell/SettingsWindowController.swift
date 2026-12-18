@@ -87,7 +87,9 @@ final class SettingsWindowController: NSWindowController {
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        if let window {
+            FogWindowMotion.present(window)
+        }
     }
 
     func showAIModels() {

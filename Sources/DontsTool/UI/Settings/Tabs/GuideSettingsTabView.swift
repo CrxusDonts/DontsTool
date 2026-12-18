@@ -63,7 +63,7 @@ struct GuideSettingsTabView: View {
                                 .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(Theme.secondary)
                             Text(group.category.rawValue)
-                                .font(Theme.monoCaptionFont)
+                                .font(Theme.groupCaptionFont)
                                 .foregroundStyle(Theme.secondary)
                         }
                         .padding(.horizontal, 4)
@@ -89,7 +89,9 @@ struct GuideSettingsTabView: View {
         VStack(alignment: .leading, spacing: 10) {
             FogSurface(cornerRadius: 10, showsShadow: false) {
                 HStack(spacing: 8) {
-                    FogSlashMark(size: 12, color: Theme.tertiary)
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Theme.tertiary)
                     TextField("搜索功能、关键词、快捷键或用法（如 端口、无痕、终端、划词）…", text: $searchQuery)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12.5))
@@ -161,7 +163,7 @@ struct GuideSettingsTabView: View {
     // MARK: - Shortcuts Grid
 
     private var shortcutsSection: some View {
-        SettingsGroup(caption: "shortcuts // 快捷键与交互") {
+        SettingsGroup(caption: "快捷键与交互") {
             LazyVGrid(
                 columns: [
                     GridItem(.flexible(), spacing: 10),

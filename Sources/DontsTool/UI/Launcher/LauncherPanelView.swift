@@ -49,9 +49,7 @@ struct LauncherPanelView: View {
                             }
                         }
                     )
-                    .transition(
-                        .opacity.combined(with: .move(edge: .top))
-                    )
+                    .transition(.opacity)
                 }
 
                 if let content = model.attachedContent {
@@ -74,6 +72,7 @@ struct LauncherPanelView: View {
 
                 resultList
             }
+            .clipped()
             .frame(maxHeight: .infinity)
             .scaleEffect(model.isActionPanelOpen && !Motion.reduceMotion ? 0.985 : 1)
             .opacity(model.isActionPanelOpen ? 0.55 : 1)
@@ -254,8 +253,8 @@ struct LauncherPanelView: View {
                     .font(Theme.bodyFont)
                     .foregroundStyle(Theme.secondary)
             }
-            Text("// slow_phase · 随时继续输入可中断本次查询")
-                .font(Theme.monoCaptionFont)
+            Text("继续输入可中断当前查询")
+                .font(Theme.rowSubtitleFont)
                 .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity, minHeight: 88)
@@ -426,37 +425,48 @@ private struct PinnedAppStripView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("pinned_apps ·")
-                    .font(Theme.monoCaptionFont)
+                Text("常用应用")
+                    .font(Theme.groupCaptionFont)
                     .foregroundStyle(Theme.tertiary)
 
-                Menu {
-                    ForEach(SettingsStore.ApplicationSortOrder.allCases) { order in
-                        Button {
-                            settings.setApplicationSortOrder(order)
-                        } label: {
-                            if settings.applicationSortOrder == order {
-                                Label(order.displayName, systemImage: "checkmark")
-                            } else {
-                                Text(order.displayName)
+                Text("·")
+                    .font(Theme.groupCaptionFont)
+                    .foregroundStyle(Theme.tertiary)
+
+                FogDropdownMenu(
+                    alignment: .leading,
+                    minWidth: 144,
+                    accessibilityLabel: "应用排序：\(settings.applicationSortOrder.displayName)",
+                    items: {
+                        SettingsStore.ApplicationSortOrder.allCases.map { order in
+                            .action(
+                                id: order.rawValue,
+                                title: order.displayName,
+                                isSelected: settings.applicationSortOrder == order
+                            ) {
+                                settings.setApplicationSortOrder(order)
                             }
                         }
                     }
-                } label: {
-                    Text("\(settings.applicationSortOrder.displayName) ⌄")
-                        .font(Theme.monoCaptionFont)
-                        .foregroundStyle(Theme.secondary)
+                ) { isOpen in
+                    HStack(spacing: 3) {
+                        Text(settings.applicationSortOrder.displayName)
+                            .font(Theme.groupCaptionFont)
+                        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 8.5, weight: .medium))
+                    }
+                    .foregroundStyle(isOpen ? Theme.ink : Theme.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        isOpen ? Theme.rowSelected : Color.clear,
+                        in: Capsule()
+                    )
+                    .contentShape(Capsule())
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
                 .fixedSize()
-                .accessibilityLabel("应用排序：\(settings.applicationSortOrder.displayName)")
 
                 Spacer(minLength: 8)
-
-                Text(String(format: "%02d", apps.count))
-                    .font(Theme.monoCaptionFont)
-                    .foregroundStyle(Theme.tertiary)
             }
             .frame(height: Metrics.pinnedStripHeaderHeight)
             .padding(.horizontal, 4)
@@ -494,7 +504,10 @@ struct SearchHeaderView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            FogSlashMark()
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.tertiary)
+                .accessibilityHidden(true)
 
             SearchFieldRepresentable(field: field)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -513,7 +526,7 @@ struct SearchHeaderView: View {
                     .accessibilityLabel("清空搜索词")
                 }
                 if let badge {
-                    FogPillBadge("// \(badge)", style: .organic(.mist), compact: true)
+                    FogPillBadge(badge, style: .organic(.mist), compact: true)
                 }
                 FogKeyCap(hotKeyDisplay)
                 Button(action: onOpenSettings) {

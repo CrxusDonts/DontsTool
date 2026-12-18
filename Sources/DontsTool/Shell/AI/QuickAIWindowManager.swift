@@ -81,8 +81,7 @@ final class QuickAIWindowManager {
         if let window = controller.window {
             NSApp.activate(ignoringOtherApps: true)
             window.deminiaturize(nil)
-            controller.showWindow(nil)
-            window.makeKeyAndOrderFront(nil)
+            FogWindowMotion.present(window)
         }
 
         usage?.recordUse(of: Self.usageCanonicalKey)

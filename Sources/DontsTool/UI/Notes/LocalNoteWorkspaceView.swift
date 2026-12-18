@@ -33,7 +33,9 @@ struct LocalNoteWorkspaceView: View {
                     onOpenWindow: onOpenWindow
                 )
                 .frame(width: Metrics.workspaceSidebarWidth)
+                .transition(.move(edge: .leading).combined(with: .opacity))
                 Theme.hairline.frame(width: 0.5)
+                    .transition(.opacity)
             }
 
             LocalNoteEditorPaneView(
@@ -49,6 +51,8 @@ struct LocalNoteWorkspaceView: View {
                 onDeletePermanently: onDeletePermanently
             )
         }
+        .clipped()
+        .animation(Motion.switchEasing, value: state.isSidebarVisible)
         .ignoresSafeArea(.container, edges: .top)
         .foregroundStyle(Theme.ink)
         .background(Theme.canvas)

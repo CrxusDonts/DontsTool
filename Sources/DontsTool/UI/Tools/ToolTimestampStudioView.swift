@@ -43,8 +43,8 @@ struct ToolTimestampStudioView: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 FogStatusDot(tone: clockPaused ? .warning : .ready, size: 6.5)
-                Text("live")
-                    .font(Theme.monoCaptionFont)
+                Text(clockPaused ? "已暂停" : "实时")
+                    .font(Theme.groupCaptionFont)
                     .foregroundStyle(Theme.secondary)
             }
 

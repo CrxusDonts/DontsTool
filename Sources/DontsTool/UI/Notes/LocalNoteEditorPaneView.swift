@@ -151,27 +151,58 @@ struct LocalNoteEditorPaneView: View {
             .help(state.isWindowFloating ? "取消窗口悬浮置顶" : "窗口悬浮置顶（保持在其他窗口前面）")
             .accessibilityLabel(state.isWindowFloating ? "取消窗口悬浮置顶" : "窗口悬浮置顶")
 
-            Menu {
-                Button(session.record.isPinned ? "取消列表置顶" : "列表置顶") { session.togglePin() }
-                    .disabled(session.isTrashed)
-                Button("在新窗口新建便笺 ⌘N", action: onNewWindow)
-                Divider()
-                Button("导出 Markdown 与图片…", action: onExport)
-                    .disabled(session.isTrashed)
-                Divider()
-                Button("移入最近删除", role: .destructive) { onTrash(session.record.id) }
-                    .disabled(session.isTrashed)
-            } label: {
+            FogDropdownMenu(
+                alignment: .trailing,
+                minWidth: 196,
+                accessibilityLabel: "更多操作",
+                items: {
+                    [
+                        .action(
+                            id: "pin",
+                            title: session.record.isPinned ? "取消列表置顶" : "列表置顶",
+                            systemImage: session.record.isPinned ? "pin.slash" : "pin",
+                            isDisabled: session.isTrashed
+                        ) {
+                            session.togglePin()
+                        },
+                        .action(
+                            id: "new-window",
+                            title: "在新窗口新建便笺 ⌘N",
+                            systemImage: "macwindow.badge.plus",
+                            action: onNewWindow
+                        ),
+                        .divider(id: "sep-1"),
+                        .action(
+                            id: "export",
+                            title: "导出 Markdown 与图片…",
+                            systemImage: "square.and.arrow.up",
+                            isDisabled: session.isTrashed,
+                            action: onExport
+                        ),
+                        .divider(id: "sep-2"),
+                        .action(
+                            id: "trash",
+                            title: "移入最近删除",
+                            systemImage: "trash",
+                            isDestructive: true,
+                            isDisabled: session.isTrashed
+                        ) {
+                            onTrash(session.record.id)
+                        }
+                    ]
+                }
+            ) { isOpen in
                 Image(systemName: "ellipsis")
                     .font(.system(size: 13))
-                    .foregroundStyle(Theme.secondary)
+                    .foregroundStyle(isOpen ? Theme.ink : Theme.secondary)
                     .frame(width: 24, height: 24)
+                    .background(
+                        isOpen ? Theme.rowSelected : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    )
                     .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("更多操作")
         }
         .padding(.horizontal, 14)
         .frame(height: Metrics.toolTopBarHeight)
@@ -221,11 +252,11 @@ struct LocalNoteEditorPaneView: View {
 
     private var footerBar: some View {
         HStack(spacing: 6) {
-            Text("// notes")
-                .font(Theme.monoCaptionFont)
+            Text("本地便笺")
+                .font(Theme.footerFont.weight(.medium))
                 .foregroundStyle(Theme.tertiary)
             Text("·")
-                .font(Theme.monoCaptionFont)
+                .font(Theme.footerFont)
                 .foregroundStyle(Theme.tertiary)
             if let trashed = previewedTrashedNote {
                 Text("最近删除预览")

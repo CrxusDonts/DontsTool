@@ -118,14 +118,11 @@ extension ToolWorkspaceView {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text("// hash")
-                        .font(Theme.monoCaptionFont)
-                        .foregroundStyle(Theme.tertiary)
                     Text("摘要哈希")
                         .font(Theme.pillLabelFont)
                         .foregroundStyle(ToolTheme.ink)
-                    Text("utf-8 同步计算")
-                        .font(Theme.monoCaptionFont)
+                    Text("UTF-8 实时计算")
+                        .font(Theme.rowSubtitleFont)
                         .foregroundStyle(Theme.tertiary)
                     Spacer(minLength: 8)
                     Button {

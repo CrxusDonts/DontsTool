@@ -198,8 +198,8 @@ extension ToolWorkspaceView {
 
                 Spacer()
 
-                Text(session.comparison == nil ? "// compare" : "点击差异行定位双侧光标")
-                    .font(Theme.monoCaptionFont)
+                Text(session.comparison == nil ? "输入左右两侧内容后点击「对比」" : "点击差异行定位双侧光标")
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(Theme.tertiary)
             }
             .padding(.horizontal, 12)

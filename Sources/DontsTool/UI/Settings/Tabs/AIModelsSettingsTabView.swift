@@ -79,21 +79,21 @@ struct AIModelsSettingsTabView: View {
     // MARK: - 分组 1：场景绑定
 
     private var sceneBindingSection: some View {
-        SettingsGroup(caption: "scene_binding // 场景绑定") {
+        SettingsGroup(caption: "场景绑定") {
             SettingsRow(
                 title: "默认模型",
                 subtitle: "未单独指定的内置功能、粘贴「问 AI」与插件默认使用"
             ) {
-                Picker("默认模型", selection: Binding(
-                    get: { resolvedDefaultProfileID },
-                    set: { settings.setDefaultAIModelProfileID($0) }
-                )) {
-                    ForEach(settings.aiModelProfiles) { profile in
-                        Text(profile.name).tag(profile.id)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
+                FogSelectField(
+                    options: settings.aiModelProfiles.map { FogSelectOption($0.id, title: $0.name) },
+                    selection: Binding(
+                        get: { resolvedDefaultProfileID },
+                        set: { settings.setDefaultAIModelProfileID($0) }
+                    ),
+                    alignment: .trailing,
+                    minMenuWidth: 220,
+                    accessibilityLabel: "默认模型"
+                )
                 .frame(width: 220)
             }
 
@@ -112,17 +112,17 @@ struct AIModelsSettingsTabView: View {
                         title: consumer.title,
                         subtitle: consumer.subtitle
                     ) {
-                        Picker(consumer.title, selection: Binding(
-                            get: { settings.aiModelProfileID(forConsumerID: consumer.id) ?? "" },
-                            set: { settings.setAIModelProfileID($0.isEmpty ? nil : $0, forConsumerID: consumer.id) }
-                        )) {
-                            Text("跟随默认（\(defaultProfileName)）").tag("")
-                            ForEach(settings.aiModelProfiles) { profile in
-                                Text(profile.name).tag(profile.id)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
+                        FogSelectField(
+                            options: [FogSelectOption("", title: "跟随默认（\(defaultProfileName)）")]
+                                + settings.aiModelProfiles.map { FogSelectOption($0.id, title: $0.name) },
+                            selection: Binding(
+                                get: { settings.aiModelProfileID(forConsumerID: consumer.id) ?? "" },
+                                set: { settings.setAIModelProfileID($0.isEmpty ? nil : $0, forConsumerID: consumer.id) }
+                            ),
+                            alignment: .trailing,
+                            minMenuWidth: 220,
+                            accessibilityLabel: consumer.title
+                        )
                         .frame(width: 220)
                     }
                 }
@@ -133,7 +133,7 @@ struct AIModelsSettingsTabView: View {
     // MARK: - 分组 2：已配置模型
 
     private var profilesSection: some View {
-        SettingsGroup(caption: "models // 已配置模型") {
+        SettingsGroup(caption: "已配置模型") {
             SettingsRow(
                 title: settings.aiModelProfiles.isEmpty
                     ? "尚未添加模型服务"
@@ -424,13 +424,13 @@ private struct AIModelProfileEditorSheet: View {
                         }
                         SettingsDivider()
                         SettingsRow(title: "接口格式", subtitle: "选择与你的模型服务匹配的 REST 协议") {
-                            Picker("接口格式", selection: $format) {
-                                ForEach(AIAPIFormat.allCases) { item in
-                                    Text(item.displayName).tag(item)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
+                            FogSelectField(
+                                options: AIAPIFormat.allCases.map { FogSelectOption($0, title: $0.displayName) },
+                                selection: $format,
+                                alignment: .trailing,
+                                minMenuWidth: 260,
+                                accessibilityLabel: "接口格式"
+                            )
                             .frame(width: 260)
                         }
                         SettingsDivider()

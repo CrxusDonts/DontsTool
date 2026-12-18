@@ -114,13 +114,40 @@ struct LauncherPluginIntegrationTests {
         // Verify PanelFooterView compactActionLabel caps & deduplicates cleanly.
         #expect(PanelFooterView.compactActionLabel("结束进程", fallback: "执行") == "结束")
         #expect(PanelFooterView.compactActionLabel("关闭标签页", fallback: "执行") == "关闭标签")
-        #expect(PanelFooterView.compactActionLabel("用 IDEA 打开", fallback: "执行") == "打开")
+        #expect(PanelFooterView.compactActionLabel("用 IDEA 打开", fallback: "执行") == "IDEA 打开")
+        #expect(PanelFooterView.compactActionLabel("用 OpenIDEA 打开", fallback: "执行") == "OpenIDEA")
         #expect(PanelFooterView.compactActionLabel("在访达中显示", fallback: "执行") == "访达显示")
 
         // Verify onOpenPluginsSettings callback fires instead of generic onOpenSettings.
         fixture.controller.onOpenPluginsSettings?()
         #expect(openedPluginsSettings == 1)
         #expect(openedGeneralSettings == 0)
+    }
+
+    @Test func typingWithinSameSlowPluginScopePreservesListWithoutFlashingLoading() async throws {
+        let fixture = try PluginFixture()
+        defer { fixture.close() }
+
+        fixture.controller.prefill("kill ")
+        await fixture.coordinator.waitForPendingSearch()
+        try await until { fixture.model.items.count == 8 }
+
+        // Move down so we also confirm focus resets once the new slow query finishes.
+        fixture.model.moveVertical(by: 2)
+        #expect(fixture.model.focusTarget == .list(2))
+
+        // While the next query in the SAME plugin scope is still in slow search,
+        // existing rows must stay rendered (no .loading collapse flash).
+        fixture.controller.prefill("kill slow")
+        try await until { fixture.model.status.isSearching }
+        #expect(fixture.model.items.count == 8)
+        #expect(fixture.model.emptyPresentation == .none)
+
+        // When results eventually land for a subsequent query in the same scope, focus resets to 0.
+        fixture.controller.prefill("kill chrome-tab")
+        await fixture.coordinator.waitForPendingSearch()
+        try await until { fixture.model.items.first?.canonicalKey == "chrome:tab" }
+        #expect(fixture.model.focusTarget == .list(0))
     }
 
     private func keyEvent(_ chars: String, flags: NSEvent.ModifierFlags, keyCode: UInt16) throws -> NSEvent {

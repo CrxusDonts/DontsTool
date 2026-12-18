@@ -28,6 +28,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
     private var localClickMonitor: Any?
     private var layoutCancellable: AnyCancellable?
     private var heightUpdateScheduled = false
+    private var anchoredTopY: CGFloat?
 
     isolated deinit {
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
@@ -91,6 +92,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         searchField.setContentMode(false)
         updatePanelHeight(animated: false)
         let origin = panelOrigin()
+        anchoredTopY = origin.y + panel.frame.height
 
         refreshSearch()
         isVisible = true
@@ -110,6 +112,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         stopMonitoringOutsideClicks()
         model.closeActionPanel()
         isVisible = false
+        anchoredTopY = nil
         transitionDriver.hide(panel: panel) { [weak self] in
             guard let self, !self.isVisible else { return }
             let shouldRestore = restorePreviousApp && self.panel.isKeyWindow
@@ -182,7 +185,9 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         }
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
             guard let self else { return event }
-            if event.window !== self.panel {
+            if let window = event.window,
+               window !== self.panel,
+               self.panel.childWindows?.contains(window) != true {
                 self.hide(restorePreviousApp: false)
             }
             return event
@@ -278,6 +283,10 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
     }
 
     private func updatePanelHeight(animated: Bool = true) {
+        // 慢速插件刚进入作用域等待结果期间保持当前窗口高度稳定，避免先猛缩至 172pt 再弹回结果高度。
+        if isVisible, case .loading = model.emptyPresentation {
+            return
+        }
         let visibleHeight = targetScreen()?.visibleFrame.height
         let targetHeight = LauncherPanelLayout.preferredHeight(
             for: model,
@@ -286,21 +295,25 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         )
         let currentFrame = panel.frame
         let deltaHeight = targetHeight - currentFrame.height
-        guard abs(deltaHeight) >= 1 else { return }
-        // 保持顶部边缘（maxY）固定，面板仅向下伸缩，避免搜索框上下跳动。
-        let deltaY = -deltaHeight
+        let isEntering = transitionDriver.isDisplayLinked
+        let topY = anchoredTopY ?? currentFrame.maxY
+        let targetOriginY = isEntering ? (currentFrame.origin.y - deltaHeight) : (topY - targetHeight)
+        let deltaY = targetOriginY - currentFrame.origin.y
+        guard abs(deltaHeight) >= 1 || (!isEntering && abs(deltaY) >= 1) else { return }
+        // 入场位移期间按 deltaHeight 等量调整；入场完成后始终锚定顶部边缘（anchoredTopY），
+        // 即便连续高度动画中途被打断也不会导致搜索框纵向漂移。
         let nextFrame = NSRect(
             x: currentFrame.origin.x,
-            y: currentFrame.origin.y + deltaY,
+            y: targetOriginY,
             width: Metrics.panelSize.width,
             height: targetHeight
         )
-        transitionDriver.adjustOrigin(deltaY: deltaY)
-        if animated && isVisible && !Motion.reduceMotion && !transitionDriver.isDisplayLinked {
+        transitionDriver.adjustOrigin(deltaY: isEntering ? -deltaHeight : deltaY)
+        if animated && isVisible && !Motion.reduceMotion && !isEntering {
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = Motion.panelHeightMorph
                 context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
-                context.allowsImplicitAnimation = true
+                context.allowsImplicitAnimation = false
                 panel.animator().setFrame(nextFrame, display: true)
             }
         } else {
@@ -487,6 +500,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             // Hide synchronously before activation; a delayed dismissal must not steal focus.
             stopMonitoringOutsideClicks()
             isVisible = false
+        anchoredTopY = nil
             transitionDriver.cancel()
             panel.orderOut(nil)
             model.clearContent()

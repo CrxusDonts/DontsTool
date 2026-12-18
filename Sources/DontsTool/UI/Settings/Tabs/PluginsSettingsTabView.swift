@@ -45,8 +45,8 @@ private enum BatchInstallMode {
 
     var listCaption: String {
         switch self {
-        case .installRecommended: "items // 待安装列表"
-        case .updateAll: "updates // 待更新列表"
+        case .installRecommended: "待安装列表"
+        case .updateAll: "待更新列表"
         }
     }
 }
@@ -497,14 +497,14 @@ struct PluginsSettingsTabView: View {
                     .foregroundStyle(Theme.statusError)
             }
         }
-        .font(Theme.monoCaptionFont)
+        .font(Theme.rowSubtitleFont)
         .lineLimit(1)
     }
 
     private var installedEmptyStackState: some View {
         HStack {
             Spacer(minLength: 0)
-            FogCardStack(cornerRadius: 16, backLabels: ["01_official_suite"]) {
+            FogCardStack(cornerRadius: 16, backLabels: [""]) {
                 VStack(spacing: 12) {
                     FogOrganicSwatchCard(
                         swatch: .sage,
@@ -518,7 +518,7 @@ struct PluginsSettingsTabView: View {
                         Text("尚未安装任何插件")
                             .font(Theme.cardTitleFont)
                             .foregroundStyle(Theme.ink)
-                        Text("官方插件市场提供 7 个精选扩展（AI 快问、OCR 识图、Chrome、文件搜索、进程管理等），支持一键校验安装与即时热重载。")
+                        Text("官方插件市场提供 7 个精选扩展（AI 快问、OCR 识图、Chrome、文件搜索、进程管理等），支持一键安装，装好即用。")
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.secondary)
                             .multilineTextAlignment(.center)
@@ -583,7 +583,7 @@ struct PluginsSettingsTabView: View {
                                     .fixedSize()
                                 if let category = record.category {
                                     FogPillBadge(
-                                        PluginCategory.shortLabel(for: category),
+                                        PluginCategory.displayName(for: category),
                                         style: .fog,
                                         compact: true
                                     )
@@ -718,8 +718,10 @@ struct PluginsSettingsTabView: View {
                         missingKeys: Set(missingKeys),
                         isBusy: isBusy
                     )
+                    .transition(.opacity)
                 }
             }
+            .clipped()
         }
     }
 
@@ -767,7 +769,7 @@ struct PluginsSettingsTabView: View {
 
                 if sortedPermissions.isEmpty {
                     FogPillBadge(
-                        "无敏感宿主权限",
+                        "无敏感权限",
                         systemImage: "checkmark.shield",
                         style: .statusReady,
                         compact: true
@@ -781,7 +783,7 @@ struct PluginsSettingsTabView: View {
                 }
 
                 Text(runtimeMetadataSummary(for: manifest))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(Theme.rowSubtitleFont)
                     .foregroundStyle(Theme.tertiary)
                     .textSelection(.enabled)
                     .padding(.top, 2)
@@ -1004,42 +1006,15 @@ struct PluginsSettingsTabView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .layoutPriority(1)
                 } else {
-                    let selectedLabel = validOptions.first(where: { $0.value == currentValue })?.label ?? currentValue
-                    Menu {
-                        ForEach(validOptions, id: \.value) { option in
-                            Button {
-                                selectionBinding.wrappedValue = option.value
-                            } label: {
-                                if option.value == currentValue {
-                                    Label(option.label, systemImage: "checkmark")
-                                } else {
-                                    Text(option.label)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(selectedLabel)
-                                .font(Theme.capsuleFont)
-                                .foregroundStyle(Theme.ink)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(Theme.tertiary)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            Theme.controlFill,
-                            in: RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous)
-                                .strokeBorder(Theme.hairline, lineWidth: 0.75)
-                        )
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
+                    FogSelectField(
+                        options: validOptions.map { FogSelectOption($0.value, title: $0.label) },
+                        selection: selectionBinding,
+                        alignment: .trailing,
+                        minMenuWidth: 156,
+                        compact: true,
+                        accessibilityLabel: spec.title
+                    )
+                    .frame(minWidth: 120, maxWidth: 190)
                 }
             }
         }
@@ -1101,19 +1076,11 @@ struct PluginsSettingsTabView: View {
             }
         }()
         return FogPillBadge(permission.displayName, systemImage: symbol, style: style, compact: true)
-            .help("\(permission.rawValue)：\(permission.summary)")
+            .help(permission.summary)
     }
 
     private func runtimeMetadataSummary(for manifest: ResolvedPluginManifest) -> String {
-        var parts = [
-            "id: \(manifest.id)",
-            "mode: \(manifest.runtimeMode.rawValue)",
-            "timeout: \(manifest.timeoutMilliseconds)ms"
-        ]
-        if let minHost = manifest.minHostVersion, !minHost.isEmpty {
-            parts.append("min_host: v\(minHost)")
-        }
-        return parts.joined(separator: " · ")
+        "插件 ID：\(manifest.id)"
     }
 
     // MARK: - 分段二：插件市场
@@ -1268,7 +1235,7 @@ struct PluginsSettingsTabView: View {
                             .foregroundStyle(Theme.ink)
                         FogPillBadge("\(totalOfficialCount) 个官方推荐", style: .organic(.sage), compact: true)
                     }
-                    Text("还有 \(pendingEntries.count) 个推荐插件待安装或可更新 · 全部经 SHA-256 校验与最小权限审查")
+                    Text("还有 \(pendingEntries.count) 个推荐插件待安装或可更新 · 安装前可查看所需权限")
                         .font(Theme.rowSubtitleFont)
                         .foregroundStyle(Theme.secondary)
                         .lineLimit(2)
@@ -1338,7 +1305,7 @@ struct PluginsSettingsTabView: View {
         loadError: String?,
         hasActiveFilter: Bool
     ) -> some View {
-        let prefix = source.isBuiltIn ? "official_source" : "custom_source"
+        let prefix = source.isBuiltIn ? "官方源" : "自定义源"
         let trailing = fetched.map { _ in "\(entries.count) 个插件" }
 
         return VStack(alignment: .leading, spacing: 7) {
@@ -1437,7 +1404,7 @@ struct PluginsSettingsTabView: View {
                         FogPillBadge("官方推荐", style: .organic(.sage), compact: true)
                     }
                     if let category = entry.normalizedCategory {
-                        FogPillBadge(PluginCategory.shortLabel(for: category), style: .fog, compact: true)
+                        FogPillBadge(PluginCategory.displayName(for: category), style: .fog, compact: true)
                     }
                 }
 
@@ -1474,11 +1441,6 @@ struct PluginsSettingsTabView: View {
                             compact: true,
                             showsStatusDot: true
                         )
-                    } else if let minHost = entry.minHostVersion, !minHost.isEmpty {
-                        Text("≥ v\(minHost)")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(Theme.tertiary)
-                            .fixedSize()
                     }
                 }
             }
@@ -1561,8 +1523,8 @@ struct PluginsSettingsTabView: View {
             let hasSensitive = knownPermissions.contains(where: \.isSensitive)
             let style: FogPillBadge.Style = hasSecret ? .organic(.blush) : (hasSensitive ? .organic(.oat) : .fog)
             let tooltip = knownPermissions.isEmpty
-                ? "此插件声明了 \(rawCount) 项权限，安装前会进行完整清单审查"
-                : knownPermissions.map { "\($0.displayName)（\($0.rawValue)）" }.joined(separator: "、")
+                ? "此插件申请了 \(rawCount) 项权限，安装前可查看详情"
+                : knownPermissions.map(\.displayName).joined(separator: "、")
             FogPillBadge("\(rawCount) 项权限", style: style, compact: true)
                 .help(tooltip)
         }
@@ -1578,12 +1540,12 @@ struct PluginsSettingsTabView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text("sources // 插件源管理")
-                        .font(Theme.monoCaptionFont)
+                    Text("插件源管理")
+                        .font(Theme.groupCaptionFont)
                         .foregroundStyle(Theme.secondary)
                     Spacer(minLength: 4)
                     Text("\(pluginSources.sources.count) 个插件源")
-                        .font(Theme.monoCaptionFont)
+                        .font(Theme.groupCaptionFont)
                         .foregroundStyle(Theme.tertiary)
                     Image(systemName: isSourcesExpanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 9.5, weight: .medium))
@@ -2327,7 +2289,7 @@ private struct PluginInstallConfirmationSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    SettingsGroup(caption: "meta // 插件信息") {
+                    SettingsGroup(caption: "插件信息") {
                         SettingsRow(title: "版本") {
                             if let existing = staged.existingVersion, staged.isUpdate {
                                 FogPillBadge(
@@ -2344,12 +2306,6 @@ private struct PluginInstallConfirmationSheet: View {
 
                         SettingsDivider()
                         metaTextRow(title: "来源仓库", text: staged.sourceRepo)
-
-                        SettingsDivider()
-                        metaTextRow(
-                            title: "运行模式",
-                            text: staged.manifest.runtimeMode == .daemon ? "长驻进程（daemon）" : "单次调用（oneshot）"
-                        )
 
                         if !staged.manifest.keywords.isEmpty {
                             SettingsDivider()
@@ -2372,23 +2328,20 @@ private struct PluginInstallConfirmationSheet: View {
                         }
 
                         SettingsDivider()
-                        SettingsRow(title: "SHA-256 校验") {
+                        SettingsRow(title: "完整性校验") {
                             HStack(spacing: 6) {
                                 Image(systemName: staged.sha256Verified ? "checkmark.shield.fill" : "exclamationmark.shield")
                                     .font(.system(size: 12))
                                     .foregroundStyle(staged.sha256Verified ? Theme.statusReady : Theme.statusWarning)
-                                Text(staged.sha256Verified ? "校验通过" : "目录未提供哈希")
+                                Text(staged.sha256Verified ? "校验通过" : "未提供校验值")
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(staged.sha256Verified ? Theme.statusReady : Theme.statusWarning)
-                                Text(String(staged.sha256.prefix(12)) + "…")
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .foregroundStyle(Theme.tertiary)
-                                    .help(staged.sha256)
                             }
+                            .help("SHA-256：\(staged.sha256)")
                         }
                     }
 
-                    SettingsGroup(caption: "permissions // 申请的宿主权限（\(sortedPermissions.count) 项）") {
+                    SettingsGroup(caption: "申请的权限（\(sortedPermissions.count) 项）") {
                         if sortedPermissions.isEmpty {
                             HStack {
                                 FogPillBadge(
@@ -2426,7 +2379,7 @@ private struct PluginInstallConfirmationSheet: View {
                                 }
                             }
                             Toggle("我了解风险，确认覆盖来自其他源的同名插件", isOn: $allowSourceOverride)
-                                .toggleStyle(.checkbox)
+                                .toggleStyle(FogCheckToggleStyle())
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .padding(12)
@@ -2598,7 +2551,7 @@ private struct BatchPluginInstallConfirmationSheet: View {
                         }
                     }
 
-                    SettingsGroup(caption: "permissions // 合并申请的宿主权限（\(combinedPermissions.count) 项）") {
+                    SettingsGroup(caption: "申请的权限（\(combinedPermissions.count) 项）") {
                         if combinedPermissions.isEmpty {
                             HStack {
                                 FogPillBadge(
@@ -2624,7 +2577,7 @@ private struct BatchPluginInstallConfirmationSheet: View {
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(Theme.statusWarning)
                             Toggle("我了解风险，确认覆盖来自其他源的同名插件", isOn: $allowSourceOverride)
-                                .toggleStyle(.checkbox)
+                                .toggleStyle(FogCheckToggleStyle())
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .padding(12)
@@ -2717,11 +2670,6 @@ private struct PermissionReviewRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(permission.rawValue)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(Theme.tertiary)
-                .fixedSize()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

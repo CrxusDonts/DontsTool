@@ -165,7 +165,7 @@ public enum FeatureGuideCatalog {
         FeatureGuideEntry(
             id: "terminal-finder",
             category: .productivity,
-            title: "终端与访达（Terminal Finder）",
+            title: "终端与访达",
             summary: "根据唤起前的应用自动双向跳转：访达目录一键进终端，Ghostty / Warp / iTerm2 / 终端目录一键进访达。",
             symbol: "terminal",
             tint: .teal,
@@ -176,7 +176,7 @@ public enum FeatureGuideCatalog {
                 FeatureGuideExample(query: "tf ~/Desktop", label: "直接在默认终端中打开指定路径（⌘K 可切换其他终端）")
             ],
             tips: [
-                "可在「工具 → 终端与访达」固定默认终端，默认「自动」优先选择当前正在运行的终端",
+                "可在「设置 → 通用 → 首选终端」固定默认终端，默认「自动」优先选择当前正在运行的终端",
                 "文件搜索（file）、快速打开路径、IDEA 项目的 ⌘K 菜单均已打通「在终端中打开」"
             ],
             providerID: .terminalFinder
@@ -184,18 +184,18 @@ public enum FeatureGuideCatalog {
         FeatureGuideEntry(
             id: "kill-process",
             category: .productivity,
-            title: "结束进程（Kill Process）",
+            title: "结束进程",
             summary: "按进程名、PID、启动命令或占用端口查找运行中的进程，一键优雅结束或强制结束。",
             symbol: "xmark.octagon",
             tint: .red,
             keywords: ["kill", "kp", "进程"],
             examples: [
-                FeatureGuideExample(query: "kill ", label: "按内存占用降序列出用户进程，实时查看内存/CPU 徽章"),
+                FeatureGuideExample(query: "kill ", label: "按内存占用降序列出用户进程，实时查看内存与 CPU 占用"),
                 FeatureGuideExample(query: "kill :3000", label: "按 :端口号 精确查找监听该端口的进程并一键释放"),
-                FeatureGuideExample(query: "kp node", label: "按名称或命令行筛选，⌘K 可强制结束 (SIGKILL) 或结束全部同名进程")
+                FeatureGuideExample(query: "kp node", label: "按名称或命令行筛选，⌘K 可强制结束或结束全部同名进程")
             ],
             tips: [
-                "回车默认发送 SIGTERM 优雅退出，⌘↵ 直接发送 SIGKILL 强制结束；结束进程后列表自动刷新",
+                "回车默认优雅退出，⌘↵ 直接强制结束；结束进程后列表自动刷新",
                 "为避免误伤，会自动保护系统关键进程与 DontsTool 自身"
             ],
             providerID: .killProcess
@@ -204,15 +204,17 @@ public enum FeatureGuideCatalog {
             id: "idea-projects",
             category: .productivity,
             title: "IDEA 项目",
-            summary: "读取 IntelliJ IDEA 最近打开的项目列表，支持模糊筛选并直接用 IDEA 或终端打开。",
+            summary: "统一读取 IntelliJ IDEA 与 OpenIDEA 最近打开的项目，支持模糊筛选、跨 IDE 互开或在终端打开。",
             symbol: "folder.badge.gearshape",
             tint: .purple,
-            keywords: ["idea"],
+            keywords: ["idea", "oidea", "openidea"],
             examples: [
-                FeatureGuideExample(query: "idea ", label: "列出最近打开的 IntelliJ IDEA 项目"),
+                FeatureGuideExample(query: "idea ", label: "合并列出 IntelliJ IDEA 与 OpenIDEA 最近项目"),
+                FeatureGuideExample(query: "oidea ", label: "只筛选并用 OpenIDEA 打开最近项目或本地目录"),
                 FeatureGuideExample(query: "idea server", label: "按项目名或路径片段筛选并直接打开")
             ],
             tips: [
+                "同时安装了 IntelliJ IDEA 与 OpenIDEA 时，回车用默认 IDE 打开，⌘↵ 直接切换另一个 IDE 打开",
                 "按 ⌘K 可选择「在访达中显示」「复制路径」或「在终端中打开」"
             ],
             providerID: .ideaProjects
@@ -221,18 +223,18 @@ public enum FeatureGuideCatalog {
             id: "quick-ai",
             category: .productivity,
             title: "AI 快问（插件）",
-            summary: "复用宿主「模型服务」配置（支持 OpenAI Responses、Gemini 原生与 OpenAI Chat Completions，可按场景单独绑定），在原生流式窗口中即时问答、解释代码与排查报错。需从官方插件仓安装 com.donts.quick-ai。",
+            summary: "使用「AI 与翻译」中的模型配置，在独立对话窗口中即时问答、解释代码、排查报错或看图分析。",
             symbol: "sparkles",
             tint: .blue,
             keywords: ["ai", "ask", "问"],
             examples: [
                 FeatureGuideExample(query: "ai ", label: "新建 AI 对话或选择解释代码、排查报错、润色改写等预设场景"),
-                FeatureGuideExample(query: "ai fix ", label: "按「排查报错」场景分析异常日志并流式给出建议"),
-                FeatureGuideExample(query: "ai Swift 6 Sendable 怎么用", label: "直接发起提问并在原生流式窗口中查看实时回答")
+                FeatureGuideExample(query: "ai fix ", label: "按「排查报错」场景分析异常日志并实时给出建议"),
+                FeatureGuideExample(query: "ai Swift 6 Sendable 怎么用", label: "直接发起提问并在对话窗口中查看实时回答")
             ],
             tips: [
-                "请在「设置 → 插件」从官方插件仓（CrxusDonts/DontsTool-Plugins）安装「AI 快问（com.donts.quick-ai）」",
-                "在「设置 → 模型服务」添加模型配置并绑定到 AI 快问即可使用；密钥仅存于宿主钥匙串，不会暴露给插件"
+                "可在「设置 → 工具与插件 → 插件市场」一键安装「AI 快问」",
+                "在「设置 → AI 与翻译」添加模型配置并绑定到 AI 快问即可使用，密钥仅保存在本机钥匙串"
             ],
             providerID: nil
         ),
@@ -305,8 +307,8 @@ public enum FeatureGuideCatalog {
                 FeatureGuideExample(query: "tr ", label: "打开独立翻译窗口，自由切换目标语言并复制译文")
             ],
             tips: [
-                "API 密钥保存在 macOS 钥匙串中，不写入配置文件或日志，可在「设置 → 模型服务」为翻译单独绑定模型",
-                "可在「设置 → 翻译」选择目标语言、开启「右键按住划词翻译」并调整触发时长"
+                "API 密钥仅保存在本机钥匙串中，可在「设置 → AI 与翻译」为翻译单独绑定模型",
+                "可在「设置 → AI 与翻译」选择目标语言、开启「右键长按翻译」并调整唤起时间"
             ],
             providerID: .translation
         ),

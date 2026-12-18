@@ -45,21 +45,30 @@ struct GeneralSettingsTabView: View {
                     title: "首选终端",
                     subtitle: "用于快速打开以及外部插件（文件搜索、IDEA 项目、终端与访达等）的「在终端中打开」"
                 ) {
-                    Picker("", selection: Binding(
-                        get: { settings.preferredTerminalBundleID },
-                        set: { settings.setPreferredTerminalBundleID($0) }
-                    )) {
-                        Text("自动（优先当前运行终端）").tag("")
-                        ForEach(installedTerminals) { terminal in
-                            Text(terminal.displayName).tag(terminal.bundleID)
-                        }
+                    let terminalOptions: [FogSelectOption<String>] = {
+                        var list = [FogSelectOption("", title: "自动（优先当前运行终端）")]
+                        list.append(contentsOf: installedTerminals.map { FogSelectOption($0.bundleID, title: $0.displayName) })
                         if let unavailablePreferredTerminal {
-                            Text("\(unavailablePreferredTerminal.displayName)（未安装）").tag(unavailablePreferredTerminal.bundleID)
+                            list.append(
+                                FogSelectOption(
+                                    unavailablePreferredTerminal.bundleID,
+                                    title: "\(unavailablePreferredTerminal.displayName)（未安装）"
+                                )
+                            )
                         }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: 210)
+                        return list
+                    }()
+                    FogSelectField(
+                        options: terminalOptions,
+                        selection: Binding(
+                            get: { settings.preferredTerminalBundleID },
+                            set: { settings.setPreferredTerminalBundleID($0) }
+                        ),
+                        alignment: .trailing,
+                        minMenuWidth: 210,
+                        accessibilityLabel: "首选终端"
+                    )
+                    .frame(width: 210)
                 }
                 SettingsDivider()
                 SettingsRow(
@@ -82,52 +91,60 @@ struct GeneralSettingsTabView: View {
     // MARK: - 常用应用固定管理
 
     private var pinnedAppsGroup: some View {
-        SettingsGroup(caption: "pinned_apps // 首页常用应用") {
+        SettingsGroup(caption: "首页常用应用") {
             SettingsRow(
                 title: "默认排序方式",
                 subtitle: "未固定槽位按此规则自动补足至 \(SettingsStore.maxPinnedApps) 个；默认「智能常用」综合频率与近期使用"
             ) {
-                Picker("应用排序方式", selection: Binding(
-                    get: { settings.applicationSortOrder },
-                    set: { settings.setApplicationSortOrder($0) }
-                )) {
-                    ForEach(SettingsStore.ApplicationSortOrder.allCases) { order in
-                        Text(order.displayName).tag(order)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .frame(maxWidth: 160)
+                FogSelectField(
+                    options: SettingsStore.ApplicationSortOrder.allCases.map {
+                        FogSelectOption($0, title: $0.displayName)
+                    },
+                    selection: Binding(
+                        get: { settings.applicationSortOrder },
+                        set: { settings.setApplicationSortOrder($0) }
+                    ),
+                    alignment: .trailing,
+                    minMenuWidth: 160,
+                    accessibilityLabel: "应用排序方式"
+                )
+                .frame(width: 160)
             }
 
             SettingsDivider()
 
             SettingsRow(
                 title: "已固定应用（\(settings.pinnedAppBundleIDs.count)/\(SettingsStore.maxPinnedApps)）",
-                subtitle: "固定项锁定在首页顶部胶囊最左侧，也可在启动器中选中应用按 ⌘K 固定或取消"
+                subtitle: "固定项锁定在首页顶部常用应用最左侧，也可在启动器中选中应用按 ⌘K 固定或取消"
             ) {
                 HStack(spacing: 8) {
                     if settings.canPinMoreApps && !unpinnedIndexedApps.isEmpty {
-                        Menu {
-                            ForEach(unpinnedIndexedApps) { entry in
-                                Button(entry.displayName) {
-                                    _ = settings.pinApp(pinIdentifier(for: entry))
+                        FogDropdownMenu(
+                            alignment: .trailing,
+                            minWidth: 200,
+                            maxHeight: 280,
+                            accessibilityLabel: "添加固定应用",
+                            items: {
+                                unpinnedIndexedApps.map { entry in
+                                    let identifier = pinIdentifier(for: entry)
+                                    return .action(id: identifier, title: entry.displayName) {
+                                        _ = settings.pinApp(identifier)
+                                    }
                                 }
                             }
-                        } label: {
+                        ) { isOpen in
                             HStack(spacing: 4) {
                                 Image(systemName: "plus")
-                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .font(.system(size: 10.5, weight: .medium))
                                 Text("添加固定")
                                     .font(Theme.capsuleFont)
                             }
                             .foregroundStyle(Theme.ink)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(Theme.controlFill, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+                            .background(isOpen ? Theme.rowSelected : Theme.controlFill, in: Capsule())
+                            .overlay(Capsule().strokeBorder(isOpen ? Theme.ink.opacity(0.24) : Theme.cardBorder, lineWidth: 0.75))
                         }
-                        .menuStyle(.borderlessButton)
                         .fixedSize()
                     }
 
@@ -386,17 +403,16 @@ struct AboutSettingsTabView: View {
                         .offset(x: 14, y: 26)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        FogBrandHeader(
-                            subtitle: "native macos launcher · local_first",
-                            trailing: "v\(appVersion)"
-                        )
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("DontsTool")
+                                .font(.system(size: 20, weight: .semibold))
+                                .tracking(-0.3)
+                                .foregroundStyle(Theme.ink)
+                            Spacer(minLength: 4)
+                            FogPillBadge("v\(appVersion)", style: .fog, compact: true)
+                        }
 
-                        Text("DontsTool")
-                            .font(.system(size: 20, weight: .regular))
-                            .tracking(-0.4)
-                            .foregroundStyle(Theme.ink)
-
-                        Text("个人自用的原生 macOS 效率启动器，采用微内核宿主与 Sidecar 进程外插件架构。")
+                        Text("原生 macOS 效率启动器，支持本机搜索、常用工具、便笺与插件扩展。")
                             .font(Theme.bodyFont)
                             .foregroundStyle(Theme.secondary)
 
@@ -407,7 +423,7 @@ struct AboutSettingsTabView: View {
                                 style: .organic(.sage),
                                 compact: true
                             )
-                            FogPillBadge("macos 26+", style: .fog, compact: true)
+                            FogPillBadge("macOS 26+", style: .fog, compact: true)
                         }
                         .padding(.top, 2)
                     }
@@ -442,14 +458,14 @@ struct AboutSettingsTabView: View {
                     title: "本地检索与离线便笺",
                     subtitle: "应用索引、Spotlight 文件搜索、网址配置与便笺正文均保存于本机"
                 ) {
-                    FogPillBadge("local_only", style: .organic(.mist), compact: true)
+                    FogPillBadge("仅存本机", style: .organic(.mist), compact: true)
                 }
                 SettingsDivider()
                 SettingsRow(
                     title: "钥匙串凭据隔离",
                     subtitle: "AI 模型 API 密钥与 Cloudflare 同步密钥存于登录钥匙串，不写入导出包或插件进程"
                 ) {
-                    FogPillBadge("keychain", style: .organic(.oat), compact: true)
+                    FogPillBadge("钥匙串加密", style: .organic(.oat), compact: true)
                 }
             }
 

@@ -26,7 +26,7 @@ struct CloudSyncSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if !sync.pendingConflicts.isEmpty {
-                SettingsGroup(caption: "conflicts // 待解决的同步冲突（\(sync.pendingConflicts.count)）") {
+                SettingsGroup(caption: "待解决的同步冲突（\(sync.pendingConflicts.count)）") {
                     ForEach(Array(sync.pendingConflicts.enumerated()), id: \.element.id) { index, conflict in
                         if index > 0 {
                             SettingsDivider()
@@ -43,7 +43,7 @@ struct CloudSyncSettingsView: View {
                 }
             }
 
-            SettingsGroup(caption: "cloud_sync // Cloudflare 多端同步") {
+            SettingsGroup(caption: "Cloudflare 多端同步") {
                 SettingsRow(
                     title: "启用多端自动同步",
                     subtitle: "通过自建 Cloudflare Worker + Durable Object + R2 实时增量同步便笺、网址、搜索与设置"

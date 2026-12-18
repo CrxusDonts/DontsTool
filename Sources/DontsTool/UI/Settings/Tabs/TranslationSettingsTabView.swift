@@ -8,7 +8,7 @@ struct TranslationSettingsTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsGroup(caption: "translation // 目标语言与划词翻译") {
+            SettingsGroup(caption: "目标语言与划词翻译") {
                 SettingsRow(title: "翻译绑定模型", subtitle: activeModelSubtitle) {
                     if isTranslationModelReady {
                         SettingsBadge(text: "已就绪", tone: .success)
@@ -18,16 +18,16 @@ struct TranslationSettingsTabView: View {
                 }
                 SettingsDivider()
                 SettingsRow(title: "目标语言", subtitle: "翻译窗口与划词卡片的默认目标语言") {
-                    Picker("", selection: Binding(
-                        get: { settings.translationTarget },
-                        set: { settings.setTranslationTarget($0) }
-                    )) {
-                        ForEach(targetLanguages, id: \.id) { entry in
-                            Text(entry.name).tag(entry.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+                    FogSelectField(
+                        options: targetLanguages.map { FogSelectOption($0.id, title: $0.name) },
+                        selection: Binding(
+                            get: { settings.translationTarget },
+                            set: { settings.setTranslationTarget($0) }
+                        ),
+                        alignment: .trailing,
+                        minMenuWidth: 160,
+                        accessibilityLabel: "目标语言"
+                    )
                     .frame(width: 160)
                 }
                 SettingsDivider()
@@ -41,16 +41,16 @@ struct TranslationSettingsTabView: View {
                 }
                 SettingsDivider()
                 SettingsRow(title: "唤起时间", subtitle: "双指停留和鼠标右键共用，修改后立即生效") {
-                    Picker("唤起时间", selection: Binding(
-                        get: { settings.selectionHoldDelay },
-                        set: { settings.setSelectionHoldDelay($0) }
-                    )) {
-                        ForEach(SelectionHoldDelay.allCases) { delay in
-                            Text(delay.label).tag(delay)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+                    FogSelectField(
+                        options: SelectionHoldDelay.allCases.map { FogSelectOption($0, title: $0.label) },
+                        selection: Binding(
+                            get: { settings.selectionHoldDelay },
+                            set: { settings.setSelectionHoldDelay($0) }
+                        ),
+                        alignment: .trailing,
+                        minMenuWidth: 160,
+                        accessibilityLabel: "唤起时间"
+                    )
                     .frame(width: 160)
                 }
                 SettingsDivider()
