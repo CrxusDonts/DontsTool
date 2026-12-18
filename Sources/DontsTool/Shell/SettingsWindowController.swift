@@ -105,6 +105,16 @@ final class SettingsWindowController: NSWindowController {
         show()
     }
 
+    func showPlugins() {
+        showPlugins(segment: .installed)
+    }
+
+    func showPlugins(segment: PluginsSettingsSegment) {
+        navigation.pluginsSegment = segment
+        navigation.tab = .toolsAndPlugins
+        show()
+    }
+
     func showGuide(query: String = "") {
         navigation.guideSearchQuery = query
         navigation.tab = .guide

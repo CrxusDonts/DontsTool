@@ -6,11 +6,20 @@ final class SettingsNavigationState: ObservableObject {
     @Published var tab: SettingsRootView.Tab = .general
     @Published var guideSearchQuery = ""
     @Published var websitesAndSearchSection: WebsitesAndSearchSection = .websites
+    @Published var pluginsSegment: PluginsSettingsSegment = .installed
 }
 
 enum WebsitesAndSearchSection: String, CaseIterable, Identifiable {
     case websites = "网址快捷入口"
     case searchEngines = "搜索引擎"
+
+    var id: String { rawValue }
+}
+
+enum PluginsSettingsSegment: String, CaseIterable, Identifiable {
+    case installed = "已安装插件"
+    case marketplace = "插件市场"
+    case builtinTools = "内置工具"
 
     var id: String { rawValue }
 }
@@ -148,6 +157,21 @@ struct SettingsRootView: View {
                 Text(entry.rawValue)
                     .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                 Spacer(minLength: 4)
+                if entry == .toolsAndPlugins {
+                    let updateCount = pluginInstaller.availableUpdateCount
+                    if updateCount > 0 {
+                        Text("\(updateCount)")
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(isSelected ? Theme.ink : Theme.statusWarning)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                isSelected ? Theme.onInk : Theme.statusWarning.opacity(0.16),
+                                in: Capsule()
+                            )
+                            .accessibilityLabel("\(updateCount) 个插件可更新")
+                    }
+                }
                 if entry == .sync && !sync.pendingConflicts.isEmpty {
                     Text("\(sync.pendingConflicts.count)")
                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
@@ -207,13 +231,16 @@ struct SettingsRootView: View {
                         searchEngines: searchEngines
                     )
                 case .toolsAndPlugins:
-                    ToolsAndPluginsTabView(
+                    ToolsAndPluginsWorkspaceView(
+                        segment: $navigation.pluginsSegment,
                         settings: settings,
+                        secrets: secrets,
                         pluginManager: pluginManager,
                         pluginSettings: pluginSettings,
                         pluginSources: pluginSources,
                         pluginInstaller: pluginInstaller,
-                        onReloadPlugins: onReloadPlugins
+                        onReloadPlugins: onReloadPlugins,
+                        onTryQuery: onTryGuideQuery
                     )
                 case .aiAndTranslation:
                     AIAndTranslationTabView(

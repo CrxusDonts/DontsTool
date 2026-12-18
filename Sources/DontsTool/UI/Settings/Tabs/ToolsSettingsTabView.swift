@@ -5,7 +5,7 @@ struct ToolsSettingsTabView: View {
     @ObservedObject var settings: SettingsStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             SettingsGroup(caption: "built_in // 内置工具开关") {
                 ForEach(Array(providerEntries.enumerated()), id: \.offset) { offset, entry in
                     if offset > 0 { SettingsDivider() }
@@ -19,6 +19,11 @@ struct ToolsSettingsTabView: View {
                     }
                 }
             }
+
+            Text("// 微内核内置热路径工具零外部进程依赖，可按需启停")
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+                .padding(.horizontal, 4)
         }
     }
 
