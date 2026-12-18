@@ -26,7 +26,7 @@ struct CloudSyncSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if !sync.pendingConflicts.isEmpty {
-                SettingsGroup(caption: "待解决的同步冲突") {
+                SettingsGroup(caption: "conflicts // 待解决的同步冲突（\(sync.pendingConflicts.count)）") {
                     ForEach(Array(sync.pendingConflicts.enumerated()), id: \.element.id) { index, conflict in
                         if index > 0 {
                             SettingsDivider()
@@ -35,7 +35,7 @@ struct CloudSyncSettingsView: View {
                             title: conflict.displayTitle,
                             subtitle: "\(conflict.reasonSummary)（云端 rev \(conflict.remoteRevision)）"
                         ) {
-                            SettingsButton(title: "对比并解决…") {
+                            SettingsPrimaryButton(title: "对比并解决…") {
                                 activeConflict = conflict
                             }
                         }
@@ -43,7 +43,7 @@ struct CloudSyncSettingsView: View {
                 }
             }
 
-            SettingsGroup(caption: "Cloudflare 多端同步") {
+            SettingsGroup(caption: "cloud_sync // Cloudflare 多端同步") {
                 SettingsRow(
                     title: "启用多端自动同步",
                     subtitle: "通过自建 Cloudflare Worker + Durable Object + R2 实时增量同步便笺、网址、搜索与设置"
@@ -54,7 +54,7 @@ struct CloudSyncSettingsView: View {
                             get: { settings.cloudSyncEnabled },
                             set: { settings.setCloudSyncEnabled($0) }
                         ))
-                        .toggleStyle(.switch)
+                        .toggleStyle(FogToggleStyle())
                         .labelsHidden()
                     }
                 }
@@ -74,7 +74,7 @@ struct CloudSyncSettingsView: View {
                     if let urlWarning {
                         Text(urlWarning)
                             .font(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.statusError)
                             .padding(.horizontal, 14)
                             .padding(.bottom, 6)
                     }
@@ -95,10 +95,12 @@ struct CloudSyncSettingsView: View {
                             testConnection()
                         }
                         .disabled(isTestingConnection)
-                        SettingsButton(title: sync.status == .syncing ? "同步中…" : "立即同步") {
+                        SettingsPrimaryButton(
+                            title: sync.status == .syncing ? "同步中…" : "立即同步",
+                            isEnabled: settings.cloudSyncEnabled && sync.status != .syncing
+                        ) {
                             Task { await sync.syncNow() }
                         }
-                        .disabled(!settings.cloudSyncEnabled || sync.status == .syncing)
                     }
                 }
             }
@@ -138,7 +140,7 @@ struct CloudSyncSettingsView: View {
             if let actionStatus {
                 Text(actionStatus)
                     .font(.system(size: 12))
-                    .foregroundStyle(actionIsError ? Color.red : Theme.secondary)
+                    .foregroundStyle(actionIsError ? Theme.statusError : Theme.secondary)
                     .textSelection(.enabled)
                     .padding(.horizontal, 4)
             }
@@ -190,7 +192,7 @@ struct CloudSyncSettingsView: View {
         case .needsResolution(let count, _):
             ("有 \(count) 项冲突", .warning)
         case .failed:
-            ("同步异常", .neutral)
+            ("同步异常", .error)
         case .idle:
             (sync.isRealtimeConnected ? "实时已连接" : "就绪", .success)
         }
@@ -351,58 +353,57 @@ private struct SyncConfigHistorySheet: View {
             }
 
             if entries.isEmpty {
-                VStack(spacing: 8) {
-                    Text("暂无历史快照")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Theme.ink)
-                    Text("当云端同步即将覆盖本机配置或手动解决冲突前，系统会自动留存覆盖前配置。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondary)
+                FogSurface(cornerRadius: 10, showsShadow: false) {
+                    VStack(spacing: 8) {
+                        Text("暂无历史快照")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                        Text("当云端同步即将覆盖本机配置或手动解决冲突前，系统会自动留存覆盖前配置。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.glassCardFill, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.glassCardBorder, lineWidth: 0.5))
             } else {
                 HStack(spacing: 12) {
-                    List(entries, selection: $selectedEntryID) { entry in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(entry.displayTitle)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(Theme.ink)
-                            Text(Self.dateFormatter.string(from: entry.savedAt))
-                                .font(.system(size: 11))
-                                .foregroundStyle(Theme.secondary)
-                            Text(entry.reason)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(Theme.tertiary)
-                                .lineLimit(1)
+                    FogSurface(cornerRadius: 10, showsShadow: false) {
+                        List(entries, selection: $selectedEntryID) { entry in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.displayTitle)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(Theme.ink)
+                                Text(Self.dateFormatter.string(from: entry.savedAt))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Theme.secondary)
+                                Text(entry.reason)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(Theme.tertiary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.vertical, 3)
+                            .tag(entry.id)
                         }
-                        .padding(.vertical, 3)
-                        .tag(entry.id)
+                        .scrollContentBackground(.hidden)
                     }
                     .frame(width: 240)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ToolTheme.border, lineWidth: 0.5))
 
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(selectedEntry.map { "\($0.displayTitle) · \(Self.dateFormatter.string(from: $0.savedAt))" } ?? "快照预览")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(Theme.secondary)
-                            .padding(.horizontal, 10)
-                            .frame(height: 28)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(ToolTheme.toolbar)
-                        ToolTheme.border.frame(height: 0.5)
-                        ToolTextEditor(
-                            text: .constant(selectedEntry?.json ?? ""),
-                            readOnly: true,
-                            json: true,
-                            label: "历史配置 JSON"
-                        )
+                    FogSurface(cornerRadius: 10, showsShadow: false) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(selectedEntry.map { "\($0.displayTitle) · \(Self.dateFormatter.string(from: $0.savedAt))" } ?? "快照预览")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(Theme.secondary)
+                                .padding(.horizontal, 10)
+                                .frame(height: 28)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Theme.hairline.frame(height: 0.5)
+                            ToolTextEditor(
+                                text: .constant(selectedEntry?.json ?? ""),
+                                readOnly: true,
+                                json: true,
+                                label: "历史配置 JSON"
+                            )
+                        }
                     }
-                    .background(ToolTheme.editor)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ToolTheme.border, lineWidth: 0.5))
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -410,25 +411,27 @@ private struct SyncConfigHistorySheet: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.system(size: 12))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.statusError)
             }
 
             HStack {
-                Button("关闭") { dismiss() }
+                SettingsButton(title: "关闭") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 if let entry = selectedEntry {
-                    Button(isRestoring ? "恢复中…" : "恢复此快照") {
+                    SettingsPrimaryButton(
+                        title: isRestoring ? "恢复中…" : "恢复此快照",
+                        isEnabled: !isRestoring
+                    ) {
                         restore(entry)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isRestoring)
                 }
             }
         }
         .padding(20)
         .frame(width: 760, height: 520)
-        .background(Theme.footerBase)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
         .onAppear {
             entries = sync.configHistory()
             selectedEntryID = entries.first?.id

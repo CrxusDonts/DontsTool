@@ -1,3 +1,4 @@
+import AppKit
 import DontsToolCore
 import Foundation
 import Security
@@ -6,10 +7,12 @@ import SwiftUI
 struct GeneralSettingsTabView: View {
     @ObservedObject var settings: SettingsStore
     @ObservedObject var login: LoginItemManager
+    @ObservedObject var appIndex: AppIndex
+    let onRescan: () -> Void
     let onHotKeyRecordingChanged: (Bool) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             SettingsGroup(caption: "启动与快捷键") {
                 SettingsRow(title: "呼出快捷键", subtitle: "在任意应用中呼出；也可双击 ⌘/⌥/⌃/⇧") {
                     HotKeyRecorder(
@@ -26,7 +29,7 @@ struct GeneralSettingsTabView: View {
                         get: { login.isEnabled },
                         set: { login.setEnabled($0) }
                     ))
-                    .toggleStyle(.switch)
+                    .toggleStyle(FogToggleStyle())
                     .labelsHidden()
                 }
                 SettingsDivider()
@@ -34,6 +37,8 @@ struct GeneralSettingsTabView: View {
                     SettingsBadge(text: "跟随系统")
                 }
             }
+
+            pinnedAppsGroup
 
             SettingsGroup(caption: "系统偏好") {
                 SettingsRow(
@@ -56,10 +61,213 @@ struct GeneralSettingsTabView: View {
                     .pickerStyle(.menu)
                     .frame(maxWidth: 210)
                 }
+                SettingsDivider()
+                SettingsRow(
+                    title: "已索引 \(appIndex.apps.count) 个应用",
+                    subtitle: appIndex.lastError ?? (appIndex.isMonitoring
+                        ? "安装、更新或移除应用后自动更新，也可手动重新扫描"
+                        : "自动更新暂不可用，请手动重新扫描")
+                ) {
+                    HStack(spacing: 8) {
+                        FogKeyCap("⌘R")
+                        SettingsButton(title: "重新扫描", action: onRescan)
+                    }
+                }
             }
 
             SettingsPrivacyNote()
         }
+    }
+
+    // MARK: - 常用应用固定管理
+
+    private var pinnedAppsGroup: some View {
+        SettingsGroup(caption: "pinned_apps // 首页常用应用") {
+            SettingsRow(
+                title: "默认排序方式",
+                subtitle: "未固定槽位按此规则自动补足至 \(SettingsStore.maxPinnedApps) 个；默认「智能常用」综合频率与近期使用"
+            ) {
+                Picker("应用排序方式", selection: Binding(
+                    get: { settings.applicationSortOrder },
+                    set: { settings.setApplicationSortOrder($0) }
+                )) {
+                    ForEach(SettingsStore.ApplicationSortOrder.allCases) { order in
+                        Text(order.displayName).tag(order)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .frame(maxWidth: 160)
+            }
+
+            SettingsDivider()
+
+            SettingsRow(
+                title: "已固定应用（\(settings.pinnedAppBundleIDs.count)/\(SettingsStore.maxPinnedApps)）",
+                subtitle: "固定项锁定在首页顶部胶囊最左侧，也可在启动器中选中应用按 ⌘K 固定或取消"
+            ) {
+                HStack(spacing: 8) {
+                    if settings.canPinMoreApps && !unpinnedIndexedApps.isEmpty {
+                        Menu {
+                            ForEach(unpinnedIndexedApps) { entry in
+                                Button(entry.displayName) {
+                                    _ = settings.pinApp(pinIdentifier(for: entry))
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                Text("添加固定")
+                                    .font(Theme.capsuleFont)
+                            }
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Theme.controlFill, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.cardBorder, lineWidth: 0.75))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                    }
+
+                    if !settings.pinnedAppBundleIDs.isEmpty {
+                        SettingsButton(title: "全部移除") {
+                            settings.setPinnedAppBundleIDs([])
+                        }
+                    }
+                }
+            }
+
+            if settings.pinnedAppBundleIDs.isEmpty {
+                SettingsDivider()
+                Text("尚未手动固定应用；启动器首页将按「\(settings.applicationSortOrder.displayName)」自动展示常用应用。")
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+            } else {
+                ForEach(Array(settings.pinnedAppBundleIDs.enumerated()), id: \.element) { index, identifier in
+                    SettingsDivider()
+                    pinnedAppRow(index: index, identifier: identifier)
+                }
+            }
+        }
+    }
+
+    private func pinnedAppRow(index: Int, identifier: String) -> some View {
+        let entry = indexedApp(for: identifier)
+        let title = entry?.displayName ?? fallbackDisplayName(for: identifier)
+
+        return HStack(spacing: 10) {
+            Text(String(format: "%02d", index + 1))
+                .font(Theme.monoCaptionFont)
+                .foregroundStyle(Theme.tertiary)
+                .frame(width: 20, alignment: .leading)
+
+            if let entry {
+                Image(nsImage: FileIconImage.image(for: entry.url.path))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 20, height: 20)
+            } else {
+                Image(systemName: "app.dashed")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(Theme.tertiary)
+                    .frame(width: 20, height: 20)
+            }
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(Theme.rowTitleFont)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                Text(identifier)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(Theme.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 5) {
+                reorderButton(
+                    systemImage: "arrow.up",
+                    label: "上移 \(title)",
+                    disabled: index == 0
+                ) {
+                    settings.movePinnedApp(identifier, by: -1)
+                }
+
+                reorderButton(
+                    systemImage: "arrow.down",
+                    label: "下移 \(title)",
+                    disabled: index >= settings.pinnedAppBundleIDs.count - 1
+                ) {
+                    settings.movePinnedApp(identifier, by: 1)
+                }
+
+                reorderButton(
+                    systemImage: "xmark",
+                    label: "取消固定 \(title)",
+                    disabled: false
+                ) {
+                    _ = settings.unpinApp(identifier)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8.5)
+    }
+
+    private func reorderButton(
+        systemImage: String,
+        label: String,
+        disabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(disabled ? Theme.quaternary : Theme.ink)
+                .frame(width: 24, height: 24)
+                .background(Theme.controlFill, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5))
+        }
+        .buttonStyle(FogPressStyle())
+        .disabled(disabled)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    private func pinIdentifier(for entry: AppEntry) -> String {
+        if let bundleID = entry.bundleID?.trimmingCharacters(in: .whitespacesAndNewlines), !bundleID.isEmpty {
+            return bundleID
+        }
+        return entry.id
+    }
+
+    private func indexedApp(for identifier: String) -> AppEntry? {
+        appIndex.apps.first { entry in
+            pinIdentifier(for: entry) == identifier || entry.id == identifier
+        }
+    }
+
+    private func fallbackDisplayName(for identifier: String) -> String {
+        if identifier.hasPrefix("/") {
+            return URL(fileURLWithPath: identifier).deletingPathExtension().lastPathComponent
+        }
+        return identifier.split(separator: ".").last.map(String.init) ?? identifier
+    }
+
+    private var unpinnedIndexedApps: [AppEntry] {
+        appIndex.apps
+            .filter { entry in
+                let pinID = pinIdentifier(for: entry)
+                return !settings.isAppPinned(pinID) && !settings.isAppPinned(entry.id)
+            }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
     }
 
     private var installedTerminals: [TerminalAppDescriptor] {
@@ -77,61 +285,174 @@ struct GeneralSettingsTabView: View {
     }
 }
 
-struct SearchSettingsTabView: View {
-    @ObservedObject var searchEngines: SearchEngineStore
+// MARK: - 网址与搜索（Tab 2）
+
+struct WebsitesAndSearchTabView: View {
+    @Binding var section: WebsitesAndSearchSection
     @ObservedObject var websites: WebsiteShortcutStore
-    @ObservedObject var appIndex: AppIndex
-    let onRescan: () -> Void
+    @ObservedObject var searchEngines: SearchEngineStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SearchEnginesSettingsView(store: searchEngines, websites: websites)
-            SettingsGroup(caption: "应用索引") {
-                SettingsRow(
-                    title: "已索引 \(appIndex.apps.count) 个应用",
-                    subtitle: appIndex.lastError ?? (appIndex.isMonitoring
-                        ? "安装、更新或移除应用后自动更新，也可手动重新扫描"
-                        : "自动更新暂不可用，请手动重新扫描")
-                ) {
-                    HStack(spacing: 8) {
-                        KeyCap(text: "⌘ R")
-                        SettingsButton(title: "重新扫描", action: onRescan)
-                    }
+            HStack {
+                FogSegmentedControl(
+                    options: WebsitesAndSearchSection.allCases,
+                    selection: $section
+                ) { item, _ in
+                    Text(item.rawValue)
                 }
+                Spacer(minLength: 0)
+            }
+
+            switch section {
+            case .websites:
+                WebsiteShortcutsSettingsView(store: websites)
+            case .searchEngines:
+                SearchEnginesSettingsView(store: searchEngines, websites: websites)
             }
         }
     }
 }
 
+// MARK: - 工具与插件（Tab 3）
+
+struct ToolsAndPluginsTabView: View {
+    @ObservedObject var settings: SettingsStore
+    @ObservedObject var pluginManager: PluginManager
+    @ObservedObject var pluginSettings: PluginSettingsStore
+    @ObservedObject var pluginSources: PluginSourceStore
+    @ObservedObject var pluginInstaller: PluginInstaller
+    let onReloadPlugins: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ToolsSettingsTabView(settings: settings)
+            PluginsSettingsTabView(
+                pluginManager: pluginManager,
+                pluginSettings: pluginSettings,
+                pluginSources: pluginSources,
+                pluginInstaller: pluginInstaller,
+                onReloadPlugins: onReloadPlugins
+            )
+        }
+    }
+}
+
+// MARK: - AI 与翻译（Tab 4）
+
+struct AIAndTranslationTabView: View {
+    @ObservedObject var settings: SettingsStore
+    @ObservedObject var aiConsumers: AIConsumerRegistry
+    let secrets: SecretStoring
+    let aiService: RemoteAIChatService
+    @ObservedObject var selectionTranslation: SelectionTranslationController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            AIModelsSettingsTabView(
+                settings: settings,
+                aiConsumers: aiConsumers,
+                secrets: secrets,
+                aiService: aiService
+            )
+            TranslationSettingsTabView(
+                settings: settings,
+                selectionTranslation: selectionTranslation,
+                secrets: secrets
+            )
+        }
+    }
+}
+
+// MARK: - 关于（Tab 7）
+
 struct AboutSettingsTabView: View {
     @ObservedObject var updates: AppUpdateController
 
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SettingsGroup(caption: "关于") {
-                SettingsRow(title: "DontsTool", subtitle: "个人自用的原生 macOS 效率启动器") {
-                    EmptyView()
+        VStack(alignment: .leading, spacing: 18) {
+            FogSurface(
+                cornerRadius: Metrics.settingsGroupCornerRadius,
+                showsShadow: true,
+                shadowRadius: 8,
+                shadowY: 2
+            ) {
+                ZStack(alignment: .bottomTrailing) {
+                    FogGhostWord("DONTS", size: 104)
+                        .offset(x: 14, y: 26)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        FogBrandHeader(
+                            subtitle: "native macos launcher · local_first",
+                            trailing: "v\(appVersion)"
+                        )
+
+                        Text("DontsTool")
+                            .font(.system(size: 20, weight: .regular))
+                            .tracking(-0.4)
+                            .foregroundStyle(Theme.ink)
+
+                        Text("个人自用的原生 macOS 效率启动器，采用微内核宿主与 Sidecar 进程外插件架构。")
+                            .font(Theme.bodyFont)
+                            .foregroundStyle(Theme.secondary)
+
+                        HStack(spacing: 8) {
+                            FogPillBadge(
+                                signingBadgeText,
+                                systemImage: "checkmark.seal",
+                                style: .organic(.sage),
+                                compact: true
+                            )
+                            FogPillBadge("macos 26+", style: .fog, compact: true)
+                        }
+                        .padding(.top, 2)
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                SettingsDivider()
-                SettingsRow(title: "版本", subtitle: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") {
-                    SettingsBadge(text: signingBadgeText)
-                }
-                SettingsDivider()
+            }
+
+            SettingsGroup(caption: "应用更新") {
                 SettingsRow(
-                    title: "应用更新",
+                    title: "检查更新",
                     subtitle: updates.availableUpdateVersion.map { "发现新版本 \($0)，点击查看更新说明并安装" }
-                        ?? "下载新版后，在应用内安装并重启"
+                        ?? "通过 Sparkle 在应用内下载、校验并重启更新"
                 ) {
-                    SettingsButton(title: updates.availableUpdateVersion.map { "更新到 \($0)…" } ?? "检查更新…") {
+                    SettingsPrimaryButton(
+                        title: updates.availableUpdateVersion.map { "更新到 \($0)…" } ?? "检查更新…",
+                        isEnabled: updates.canCheckForUpdates
+                    ) {
                         updates.checkForUpdates()
                     }
-                    .disabled(!updates.canCheckForUpdates)
                 }
                 SettingsDivider()
                 SettingsRow(title: "自动检查更新", subtitle: "每日首次打开启动器时静默检查一次，安装前由你确认") {
-                    Toggle("自动检查更新", isOn: $updates.automaticallyChecksForUpdates).labelsHidden()
+                    Toggle("自动检查更新", isOn: $updates.automaticallyChecksForUpdates)
+                        .toggleStyle(FogToggleStyle())
+                        .labelsHidden()
                 }
             }
+
+            SettingsGroup(caption: "隐私与安全边界") {
+                SettingsRow(
+                    title: "本地检索与离线便笺",
+                    subtitle: "应用索引、Spotlight 文件搜索、网址配置与便笺正文均保存于本机"
+                ) {
+                    FogPillBadge("local_only", style: .organic(.mist), compact: true)
+                }
+                SettingsDivider()
+                SettingsRow(
+                    title: "钥匙串凭据隔离",
+                    subtitle: "AI 模型 API 密钥与 Cloudflare 同步密钥存于登录钥匙串，不写入导出包或插件进程"
+                ) {
+                    FogPillBadge("keychain", style: .organic(.oat), compact: true)
+                }
+            }
+
             SettingsPrivacyNote()
         }
     }
@@ -161,7 +482,7 @@ private struct SettingsPrivacyNote: View {
             Image(systemName: "lock")
                 .font(.system(size: 11))
             Text("设置与使用记录仅保存在本机")
-                .font(.system(size: 11))
+                .font(Theme.rowSubtitleFont)
         }
         .foregroundStyle(Theme.tertiary)
         .frame(maxWidth: .infinity, alignment: .center)

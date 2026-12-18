@@ -41,14 +41,11 @@ struct SyncConflictResolutionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            Theme.separator.frame(height: 0.5)
-            Picker("冲突查看模式", selection: $mode) {
-                ForEach(Mode.allCases) { entry in
-                    Text(entry.rawValue).tag(entry)
-                }
+            Theme.hairline.frame(height: 0.5)
+            FogSegmentedControl(options: Mode.allCases, selection: $mode) { entry, _ in
+                Text(entry.rawValue)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .accessibilityLabel("冲突查看模式")
 
             Group {
                 switch mode {
@@ -65,16 +62,17 @@ struct SyncConflictResolutionSheet: View {
             if let actionError {
                 Text(actionError)
                     .font(.system(size: 12))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.statusError)
                     .textSelection(.enabled)
             }
 
-            Theme.separator.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
             footer
         }
         .padding(20)
         .frame(width: 820, height: 640)
-        .background(Theme.footerBase)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
         .interactiveDismissDisabled(isResolving)
         .onAppear(perform: initializeState)
     }
@@ -156,55 +154,52 @@ struct SyncConflictResolutionSheet: View {
 
     private func fieldDiffRow(_ diff: SyncConfigFieldDiff) -> some View {
         let choice = fieldChoices[diff.key] ?? .local
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(diff.displayName)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                Text(diff.key)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.tertiary)
-                Text(diff.kind.rawValue)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(kindColor(diff.kind))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(kindColor(diff.kind).opacity(0.12), in: Capsule())
-                Spacer()
-                Picker("选择版本", selection: Binding(
-                    get: { fieldChoices[diff.key] ?? .local },
-                    set: { newValue in
-                        fieldChoices[diff.key] = newValue
-                        rebuildMergedJSON(force: true)
+        return FogSurface(cornerRadius: 12, showsShadow: false) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(diff.displayName)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.ink)
+                    Text(diff.key)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.tertiary)
+                    Text(diff.kind.rawValue)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(kindColor(diff.kind))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(kindColor(diff.kind).opacity(0.12), in: Capsule())
+                    Spacer()
+                    FogSegmentedControl(
+                        options: [SyncFieldChoice.local, SyncFieldChoice.remote],
+                        selection: Binding(
+                            get: { fieldChoices[diff.key] ?? .local },
+                            set: { newValue in
+                                fieldChoices[diff.key] = newValue
+                                rebuildMergedJSON(force: true)
+                            }
+                        )
+                    ) { option, _ in
+                        Text(option == .local ? "用本机" : "用云端")
                     }
-                )) {
-                    Text("用本机").tag(SyncFieldChoice.local)
-                    Text("用云端").tag(SyncFieldChoice.remote)
+                    .accessibilityLabel("选择版本")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 140)
-            }
 
-            HStack(alignment: .top, spacing: 10) {
-                sidePreviewCard(
-                    title: "本机",
-                    text: diff.localPreview,
-                    selected: choice == .local
-                )
-                sidePreviewCard(
-                    title: "云端",
-                    text: diff.remotePreview,
-                    selected: choice == .remote
-                )
+                HStack(alignment: .top, spacing: 10) {
+                    sidePreviewCard(
+                        title: "本机",
+                        text: diff.localPreview,
+                        selected: choice == .local
+                    )
+                    sidePreviewCard(
+                        title: "云端",
+                        text: diff.remotePreview,
+                        selected: choice == .remote
+                    )
+                }
             }
+            .padding(12)
         }
-        .padding(12)
-        .background(Theme.glassCardFill, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Theme.glassCardBorder, lineWidth: 0.5)
-        )
     }
 
     private func sidePreviewCard(title: String, text: String, selected: Bool) -> some View {
@@ -226,12 +221,12 @@ struct SyncConflictResolutionSheet: View {
         }
         .padding(8)
         .background(
-            selected ? Theme.accentFill : Theme.controlFill.opacity(0.5),
-            in: RoundedRectangle(cornerRadius: 7)
+            selected ? Theme.rowSelected : Theme.fogDeep.opacity(0.45),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(selected ? Theme.accentBorder : Theme.controlBorder, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(selected ? Theme.controlBorder : Theme.hairline, lineWidth: selected ? 1 : 0.5)
         )
     }
 
@@ -272,7 +267,7 @@ struct SyncConflictResolutionSheet: View {
                 if let diffError {
                     Text("JSON 比对失败：\(diffError)")
                         .font(.system(size: 12))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Theme.statusError)
                         .padding(12)
                 } else if let comparison {
                     if comparison.differences.isEmpty {
@@ -395,19 +390,19 @@ struct SyncConflictResolutionSheet: View {
             if let validationError {
                 Text("校验未通过：\(validationError)")
                     .font(.system(size: 12))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.statusError)
                     .lineLimit(2)
             } else {
                 Text("JSON 校验通过，可应用合并结果")
                     .font(.system(size: 12))
-                    .foregroundStyle(Theme.success)
+                    .foregroundStyle(Theme.statusReady)
             }
         }
     }
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button("取消") {
+            SettingsButton(title: "取消") {
                 dismiss()
             }
             .keyboardShortcut(.cancelAction)
@@ -415,21 +410,22 @@ struct SyncConflictResolutionSheet: View {
 
             Spacer()
 
-            Button("采用云端") {
+            SettingsButton(title: "采用云端") {
                 resolve(.useRemote)
             }
             .disabled(isResolving)
 
-            Button("保留本机") {
+            SettingsButton(title: "保留本机") {
                 resolve(.keepLocal)
             }
             .disabled(isResolving)
 
-            Button(isResolving ? "应用中…" : "应用合并结果") {
+            SettingsPrimaryButton(
+                title: isResolving ? "应用中…" : "应用合并结果",
+                isEnabled: !isResolving && validationError == nil
+            ) {
                 resolve(.useMergedJSON(mergedJSONText))
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(isResolving || validationError != nil)
         }
     }
 

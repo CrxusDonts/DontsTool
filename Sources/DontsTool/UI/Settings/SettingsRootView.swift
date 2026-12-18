@@ -5,18 +5,23 @@ import SwiftUI
 final class SettingsNavigationState: ObservableObject {
     @Published var tab: SettingsRootView.Tab = .general
     @Published var guideSearchQuery = ""
+    @Published var websitesAndSearchSection: WebsitesAndSearchSection = .websites
 }
 
-/// 设置窗口内容：172pt 侧边栏 + 分组表单（design/05-settings.html）。
+enum WebsitesAndSearchSection: String, CaseIterable, Identifiable {
+    case websites = "网址快捷入口"
+    case searchEngines = "搜索引擎"
+
+    var id: String { rawValue }
+}
+
+/// 设置窗口内容：Fog Stack 188pt 磨砂侧边栏（7 Tab）+ 冷雾主画布。
 struct SettingsRootView: View {
     enum Tab: String, CaseIterable, Identifiable {
         case general = "通用"
-        case search = "搜索"
-        case websites = "网址快捷入口"
-        case tools = "工具"
-        case plugins = "插件"
-        case aiModels = "模型服务"
-        case translation = "翻译"
+        case websitesAndSearch = "网址与搜索"
+        case toolsAndPlugins = "工具与插件"
+        case aiAndTranslation = "AI 与翻译"
         case sync = "同步与备份"
         case guide = "使用指南"
         case about = "关于"
@@ -26,15 +31,24 @@ struct SettingsRootView: View {
         var symbol: String {
             switch self {
             case .general: "gearshape"
-            case .search: "magnifyingglass"
-            case .websites: "link"
-            case .tools: "wrench.and.screwdriver"
-            case .plugins: "puzzlepiece.extension"
-            case .aiModels: "sparkles"
-            case .translation: "character.bubble"
+            case .websitesAndSearch: "link"
+            case .toolsAndPlugins: "square.stack.3d.up"
+            case .aiAndTranslation: "sparkles"
             case .sync: "icloud"
             case .guide: "book.closed"
             case .about: "info.circle"
+            }
+        }
+
+        var monoTag: String {
+            switch self {
+            case .general: "general_prefs"
+            case .websitesAndSearch: "websites_&_search"
+            case .toolsAndPlugins: "tools_&_plugins"
+            case .aiAndTranslation: "ai_&_translation"
+            case .sync: "sync_&_backup"
+            case .guide: "user_guide"
+            case .about: "about_dontstool"
             }
         }
     }
@@ -63,140 +77,151 @@ struct SettingsRootView: View {
     let prepareBackup: @MainActor () async -> Void
     let didRestoreBackup: @MainActor () -> Void
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var hoveredTab: Tab?
+
     private var tab: Tab { navigation.tab }
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-            Theme.separator.frame(width: 0.5)
+            Theme.hairline.frame(width: 0.5)
             content
         }
         .frame(width: Metrics.settingsSize.width, height: Metrics.settingsSize.height)
-        .background(.ultraThinMaterial)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
     }
 
-    // MARK: 侧边栏
+    // MARK: 侧边栏（188pt 磨砂导航）
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text("DT")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 24, height: 24)
-                    .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(Theme.accentBorder, lineWidth: 1)
-                    )
-                Text("DontsTool")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .padding(.bottom, 8)
+            // 为 macOS 红黄绿交通灯留白
+            Color.clear.frame(height: 28)
 
-            ForEach(Tab.allCases) { entry in
-                sidebarItem(entry)
+            FogBrandHeader(subtitle: "settings · local_only")
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
+
+            VStack(spacing: 3) {
+                ForEach(Tab.allCases) { entry in
+                    sidebarItem(entry)
+                }
             }
-            Spacer()
+
+            Spacer(minLength: 8)
+
             HStack(spacing: 6) {
-                KeyCap(text: HotKeyFormatter.displayString(for: settings.hotKey))
+                FogKeyCap(HotKeyFormatter.displayString(for: settings.hotKey))
                 Text("呼出启动器")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.tertiary)
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .overlay(alignment: .top) { Theme.separator.frame(height: 1) }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Theme.hairline.frame(height: 0.5) }
         }
-        .padding(.top, 8)
         .frame(width: Metrics.settingsSidebarWidth)
-        .background(Theme.headerBase)
+        .background {
+            if !reduceTransparency {
+                Rectangle().fill(.ultraThinMaterial)
+            }
+            Rectangle().fill(reduceTransparency ? Theme.card : Theme.cardFrost.opacity(0.65))
+        }
     }
 
     private func sidebarItem(_ entry: Tab) -> some View {
-        Button {
-            navigation.tab = entry
+        let isSelected = tab == entry
+        let isHovered = hoveredTab == entry
+
+        return Button {
+            withAnimation(Motion.switchEasing) {
+                navigation.tab = entry
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: entry.symbol)
-                    .font(.system(size: 13))
+                    .font(.system(size: 12.5, weight: .medium))
                     .frame(width: 16)
                 Text(entry.rawValue)
-                    .font(.system(size: 13, weight: tab == entry ? .medium : .regular))
-                Spacer()
+                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                Spacer(minLength: 4)
                 if entry == .sync && !sync.pendingConflicts.isEmpty {
                     Text("\(sync.pendingConflicts.count)")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Theme.warning)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(isSelected ? Theme.ink : Theme.statusWarning)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
-                        .background(Theme.warning.opacity(0.16), in: Capsule())
+                        .background(
+                            isSelected ? Theme.onInk : Theme.statusWarning.opacity(0.16),
+                            in: Capsule()
+                        )
+                        .accessibilityLabel("\(sync.pendingConflicts.count) 项同步冲突")
                 }
             }
-            .foregroundStyle(tab == entry ? Theme.ink : Theme.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .foregroundStyle(isSelected ? Theme.onInk : Theme.secondary)
+            .padding(.horizontal, 11)
+            .frame(height: 34)
             .background(
-                tab == entry ? Theme.selection : .clear,
-                in: RoundedRectangle(cornerRadius: 7)
+                isSelected ? Theme.ink : (isHovered ? Theme.rowHover : Color.clear),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
             )
-            .padding(.horizontal, 8)
-            .padding(.vertical, 1)
+            .padding(.horizontal, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering in
+            hoveredTab = hovering ? entry : (hoveredTab == entry ? nil : hoveredTab)
+        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    // MARK: 内容
+    // MARK: 内容区
 
     private var content: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(tab.rawValue)
-                    .font(Theme.settingsTitleFont)
-                    .foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(tab.rawValue)
+                        .font(Theme.pageTitleFont)
+                        .foregroundStyle(Theme.ink)
+                    FogPillBadge(tab.monoTag, style: .frost, compact: true)
+                    Spacer(minLength: 0)
+                }
+
                 switch tab {
                 case .general:
                     GeneralSettingsTabView(
                         settings: settings,
                         login: login,
+                        appIndex: appIndex,
+                        onRescan: onRescan,
                         onHotKeyRecordingChanged: onHotKeyRecordingChanged
                     )
-                case .search:
-                    SearchSettingsTabView(
-                        searchEngines: searchEngines,
+                case .websitesAndSearch:
+                    WebsitesAndSearchTabView(
+                        section: $navigation.websitesAndSearchSection,
                         websites: websites,
-                        appIndex: appIndex,
-                        onRescan: onRescan
+                        searchEngines: searchEngines
                     )
-                case .websites:
-                    WebsiteShortcutsSettingsView(store: websites)
-                case .tools:
-                    ToolsSettingsTabView(settings: settings)
-                case .plugins:
-                    PluginsSettingsTabView(
+                case .toolsAndPlugins:
+                    ToolsAndPluginsTabView(
+                        settings: settings,
                         pluginManager: pluginManager,
                         pluginSettings: pluginSettings,
                         pluginSources: pluginSources,
                         pluginInstaller: pluginInstaller,
                         onReloadPlugins: onReloadPlugins
                     )
-                case .aiModels:
-                    AIModelsSettingsTabView(
+                case .aiAndTranslation:
+                    AIAndTranslationTabView(
                         settings: settings,
                         aiConsumers: aiConsumers,
                         secrets: secrets,
-                        aiService: aiService
-                    )
-                case .translation:
-                    TranslationSettingsTabView(
-                        settings: settings,
-                        selectionTranslation: selectionTranslation,
-                        secrets: secrets,
-                        onOpenAIModels: { navigation.tab = .aiModels }
+                        aiService: aiService,
+                        selectionTranslation: selectionTranslation
                     )
                 case .sync:
                     CloudSyncSettingsView(
@@ -219,9 +244,11 @@ struct SettingsRootView: View {
                     AboutSettingsTabView(updates: updates)
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 22)
+            .padding(.top, 26)
+            .padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Theme.footerBase.opacity(0.4))
+        .background(Theme.canvas)
     }
 }

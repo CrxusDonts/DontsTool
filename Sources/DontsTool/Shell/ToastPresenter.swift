@@ -1,5 +1,6 @@
 import AppKit
 import DontsToolCore
+import SwiftUI
 
 @MainActor
 final class ToastPresenter: FeedbackProviding {
@@ -9,31 +10,9 @@ final class ToastPresenter: FeedbackProviding {
     func show(_ message: String) {
         hideTask?.cancel()
 
-        let label = NSTextField(labelWithString: message)
-        label.font = .systemFont(ofSize: 13, weight: .medium)
-        label.textColor = .labelColor
-        label.alignment = .center
-        label.maximumNumberOfLines = 2
-        label.lineBreakMode = .byTruncatingTail
+        let hosting = NSHostingView(rootView: FogToastView(message: message))
+        let size = hosting.fittingSize
 
-        let effect = NSVisualEffectView()
-        effect.material = .hudWindow
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = 10
-        effect.layer?.masksToBounds = true
-
-        label.translatesAutoresizingMaskIntoConstraints = false
-        effect.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -16),
-            label.topAnchor.constraint(equalTo: effect.topAnchor, constant: 10),
-            label.bottomAnchor.constraint(equalTo: effect.bottomAnchor, constant: -10)
-        ])
-
-        let size = effect.fittingSize
         let toast = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -42,26 +21,80 @@ final class ToastPresenter: FeedbackProviding {
         )
         toast.isOpaque = false
         toast.backgroundColor = .clear
+        toast.hasShadow = false
         toast.level = .statusBar
         toast.ignoresMouseEvents = true
         toast.collectionBehavior = [.canJoinAllSpaces, .transient]
-        toast.contentView = effect
+        toast.contentView = hosting
 
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
-            toast.setFrameOrigin(NSPoint(
-                x: screen.visibleFrame.midX - size.width / 2,
-                y: screen.visibleFrame.minY + 64
-            ))
+            let targetX = screen.visibleFrame.midX - size.width / 2
+            let targetY = screen.visibleFrame.minY + Metrics.toastBottomInset - FogToastView.shadowBottomPadding
+            let startY = Motion.reduceMotion ? targetY : targetY - 6
+            toast.setFrameOrigin(NSPoint(x: targetX, y: startY))
+            toast.alphaValue = Motion.reduceMotion ? 1 : 0
+            toast.orderFrontRegardless()
+            if !Motion.reduceMotion {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = Motion.toastIn
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    toast.animator().alphaValue = 1
+                    toast.animator().setFrameOrigin(NSPoint(x: targetX, y: targetY))
+                }
+            }
+        } else {
+            toast.orderFrontRegardless()
         }
-        toast.orderFrontRegardless()
+
         panel?.orderOut(nil)
         panel = toast
 
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { return }
-            self?.panel?.orderOut(nil)
-            self?.panel = nil
+        hideTask = Task { [weak self, weak toast] in
+            try? await Task.sleep(for: .seconds(Motion.toastHold))
+            guard !Task.isCancelled, let toast else { return }
+            if !Motion.reduceMotion {
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = Motion.toastOut
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    toast.animator().alphaValue = 0
+                }, completionHandler: nil)
+                try? await Task.sleep(for: .seconds(Motion.toastOut))
+                guard !Task.isCancelled else { return }
+            }
+            toast.orderOut(nil)
+            if self?.panel === toast {
+                self?.panel = nil
+            }
         }
+    }
+}
+
+private struct FogToastView: View {
+    static let shadowBottomPadding: CGFloat = 22
+
+    let message: String
+
+    var body: some View {
+        FogSurface(
+            cornerRadius: Metrics.toastCornerRadius,
+            elevated: true,
+            showsShadow: true,
+            shadowRadius: 16,
+            shadowY: 6
+        ) {
+            HStack(spacing: 8) {
+                FogStatusDot(tone: .ready, size: 6)
+                Text(message)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 9)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, Self.shadowBottomPadding)
     }
 }

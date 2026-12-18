@@ -131,15 +131,22 @@ final class SelectionTranslationController: ObservableObject {
         session.target = settings.translationTarget
         copied = false; copyTask?.cancel()
         if panel == nil {
-            let panel = TranslationPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 330),
-                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let panel = TranslationPanel(
+                contentRect: NSRect(origin: .zero, size: Metrics.translationCardSize),
+                styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered,
+                defer: false
+            )
             panel.isReleasedWhenClosed = false
             panel.level = .floating
             panel.hidesOnDeactivate = false
-            panel.becomesKeyOnlyIfNeeded = true
+            // 浮出时不抢前台 App 焦点；用户显式点击浮卡时才成为 Key Window 以响应 ⌘C/⌘E/⌘P。
+            panel.becomesKeyOnlyIfNeeded = false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             panel.isMovableByWindowBackground = true
-            panel.backgroundColor = .clear; panel.isOpaque = false; panel.hasShadow = true
+            panel.backgroundColor = .clear
+            panel.isOpaque = false
+            panel.hasShadow = true
             panel.contentView = NSHostingView(rootView: SelectionTranslationView(controller: self, session: session))
             self.panel = panel
         }
@@ -152,12 +159,13 @@ final class SelectionTranslationController: ObservableObject {
         let y = min(max(below < bounds.minY ? anchor.y + 20 : below, bounds.minY), bounds.maxY - panel.frame.height)
         panel.setFrameOrigin(NSPoint(x: x, y: y))
         // Preserve the source app's focus and selection; no NSApp.activate here.
-        let entering = !panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let entering = !panel.isVisible && !Motion.reduceMotion
         panel.alphaValue = entering ? 0 : 1
         panel.orderFrontRegardless()
         if entering {
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.14
+                context.duration = Motion.panelEnter
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 1
             }
         }
@@ -225,10 +233,44 @@ final class SelectionTranslationController: ObservableObject {
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             let forward = MainActor.assumeIsolated {
                 guard let self else { return true }
-                if event.type == .keyDown, event.keyCode == 53 {
-                    self.dismiss(); return false
+                if event.type == .keyDown {
+                    if event.keyCode == 53 {
+                        self.dismiss()
+                        return false
+                    }
+                    // 键盘安全边界：仅当浮卡已点击成为 Key Window（event.window === panel）时响应 ⌘C / ⌘E / ⌘P。
+                    if let panel = self.panel,
+                       panel.isVisible,
+                       panel.isKeyWindow,
+                       event.window === panel,
+                       !event.isARepeat,
+                       event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+                       let key = event.charactersIgnoringModifiers?.lowercased() {
+                        switch key {
+                        case "c":
+                            if let textView = panel.firstResponder as? NSTextView,
+                               textView.selectedRange().length > 0 {
+                                return true
+                            }
+                            if self.session.canCopy {
+                                self.copyTranslation()
+                                return false
+                            }
+                        case "e":
+                            if !self.gestureVerificationShown {
+                                self.editSource()
+                                return false
+                            }
+                        case "p":
+                            self.pinned.toggle()
+                            return false
+                        default:
+                            break
+                        }
+                    }
+                    return true
                 }
-                if event.type != .keyDown, event.window !== self.panel {
+                if event.window !== self.panel {
                     if !self.pinned { self.dismiss() }
                     else if self.selectionReadInProgress { self.cancelReading() }
                 }

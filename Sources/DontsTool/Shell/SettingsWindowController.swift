@@ -2,11 +2,12 @@ import AppKit
 import DontsToolCore
 import SwiftUI
 
-/// 独立设置窗口：820 × 620，标准标题栏 + SwiftUI 内容（design/05-settings.html）。
+/// 独立设置窗口：820 × 580pt Fog Stack 冷雾画布 + 7 Tab 侧栏。
 @MainActor
 final class SettingsWindowController: NSWindowController {
     private let navigation = SettingsNavigationState()
     private var isRecordingHotKey = false
+
     init(
         updates: AppUpdateController,
         settings: SettingsStore,
@@ -33,11 +34,15 @@ final class SettingsWindowController: NSWindowController {
     ) {
         let window = EscDismissibleWindow(
             contentRect: NSRect(origin: .zero, size: Metrics.settingsSize),
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "DontsTool 设置"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = Theme.canvasNS
+        window.isMovableByWindowBackground = true
         window.setContentSize(Metrics.settingsSize)
         window.center()
         window.isReleasedWhenClosed = false
@@ -86,12 +91,12 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func showAIModels() {
-        navigation.tab = .aiModels
+        navigation.tab = .aiAndTranslation
         show()
     }
 
     func showTranslation() {
-        navigation.tab = .translation
+        navigation.tab = .aiAndTranslation
         show()
     }
 

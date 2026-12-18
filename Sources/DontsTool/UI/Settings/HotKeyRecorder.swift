@@ -2,7 +2,7 @@ import AppKit
 import DontsToolCore
 import SwiftUI
 
-/// 热键录制按钮：按下组合键，或双击 ⌘/⌥/⌃/⇧ 即保存。
+/// 热键录制按钮：按下组合键，或双击 ⌘/⌥/⌃/⇧ 即保存（Fog Stack 单色墨水态）。
 struct HotKeyRecorder: View {
     let display: String
     let onRecord: (SettingsStore.HotKeyConfiguration) -> Void
@@ -14,20 +14,20 @@ struct HotKeyRecorder: View {
     var body: some View {
         Button(action: toggleRecording) {
             Text(isRecording ? "按下组合键或双击修饰键…" : display)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(isRecording ? Theme.onAccent : Theme.accent)
-                .padding(.horizontal, 10)
+                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(isRecording ? Theme.onInk : Theme.ink)
+                .padding(.horizontal, 11)
                 .padding(.vertical, 5)
                 .background(
-                    isRecording ? Theme.accent : Theme.accentFill,
-                    in: RoundedRectangle(cornerRadius: 6)
+                    isRecording ? Theme.ink : Theme.controlFill,
+                    in: RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(isRecording ? Theme.accent : Theme.accentBorder, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: Metrics.controlCornerRadius, style: .continuous)
+                        .strokeBorder(isRecording ? Color.clear : Theme.controlSubtleBorder, lineWidth: 0.75)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FogPressStyle())
         .help("点击后按下新的组合键，或双击 ⌘/⌥/⌃/⇧；Esc 取消")
         .accessibilityLabel(isRecording ? "正在录制呼出快捷键，按 Esc 取消" : "呼出快捷键 \(display)")
         .onDisappear { stopRecording() }

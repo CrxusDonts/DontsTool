@@ -79,7 +79,7 @@ struct AIModelsSettingsTabView: View {
     // MARK: - 分组 1：场景绑定
 
     private var sceneBindingSection: some View {
-        SettingsGroup(caption: "场景绑定") {
+        SettingsGroup(caption: "scene_binding // 场景绑定") {
             SettingsRow(
                 title: "默认模型",
                 subtitle: "未单独指定的内置功能、粘贴「问 AI」与插件默认使用"
@@ -133,7 +133,7 @@ struct AIModelsSettingsTabView: View {
     // MARK: - 分组 2：已配置模型
 
     private var profilesSection: some View {
-        SettingsGroup(caption: "已配置模型") {
+        SettingsGroup(caption: "models // 已配置模型") {
             SettingsRow(
                 title: settings.aiModelProfiles.isEmpty
                     ? "尚未添加模型服务"
@@ -147,14 +147,9 @@ struct AIModelsSettingsTabView: View {
                         Image(systemName: "plus")
                             .font(.system(size: 11, weight: .semibold))
                         Text("添加模型")
-                            .font(.system(size: 12, weight: .medium))
                     }
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FogInkButtonStyle(compact: true))
             }
 
             SettingsDivider()
@@ -171,14 +166,24 @@ struct AIModelsSettingsTabView: View {
     }
 
     private var emptyProfilesPlaceholder: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("点击上方「添加模型」即可配置你的大模型服务。")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(Theme.ink)
-            Text("支持 OpenAI Responses、Gemini 原生与 OpenAI Chat Completions 三种接口格式，API 密钥仅保存在本机登录钥匙串，不会上传云端或暴露给外部插件。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.secondary)
-                .lineSpacing(2)
+        HStack(spacing: 14) {
+            FogOrganicSwatchCard(
+                swatch: .milkTea,
+                symbol: "sparkles",
+                symbolSize: 20,
+                cornerRadius: 10
+            )
+            .frame(width: 48, height: 48)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("点击右上角「添加模型」即可配置你的大模型服务。")
+                    .font(Theme.rowTitleFont)
+                    .foregroundStyle(Theme.ink)
+                Text("支持 OpenAI Responses、Gemini 原生与 OpenAI Chat Completions 三种接口格式，API 密钥仅保存在本机登录钥匙串。")
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
+                    .lineSpacing(2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
@@ -208,17 +213,17 @@ struct AIModelsSettingsTabView: View {
                     }
                     if boundConsumers.count <= 3 {
                         ForEach(boundConsumers) { consumer in
-                            sceneCapsule(consumer.badgeTitle)
+                            FogPillBadge(consumer.badgeTitle, style: .organic(.mist), compact: true)
                         }
                     } else {
                         ForEach(boundConsumers.prefix(2)) { consumer in
-                            sceneCapsule(consumer.badgeTitle)
+                            FogPillBadge(consumer.badgeTitle, style: .organic(.mist), compact: true)
                         }
-                        sceneCapsule("+\(boundConsumers.count - 2)")
+                        FogPillBadge("+\(boundConsumers.count - 2)", style: .organic(.mist), compact: true)
                             .help(boundConsumers.map(\.title).joined(separator: "、"))
                     }
                     if !hasKey {
-                        warningCapsule("缺少密钥")
+                        SettingsBadge(text: "缺少密钥", tone: .warning)
                     }
                 }
 
@@ -252,29 +257,6 @@ struct AIModelsSettingsTabView: View {
         .padding(.vertical, 10)
     }
 
-    private func sceneCapsule(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(Theme.accent)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .background(Theme.accentFill, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.accentBorder, lineWidth: 0.5))
-    }
-
-    private func warningCapsule(_ title: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 9.5))
-            Text(title)
-        }
-        .font(.system(size: 10.5, weight: .medium))
-        .foregroundStyle(Theme.warning)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2.5)
-        .background(Theme.warning.opacity(0.12), in: Capsule())
-    }
-
     @ViewBuilder
     private func testFeedbackView(_ state: ConnectionTestState) -> some View {
         switch state {
@@ -293,7 +275,7 @@ struct AIModelsSettingsTabView: View {
                 Text(String(format: "连接正常 · %.1fs", elapsed))
                     .font(.system(size: 11, weight: .medium))
             }
-            .foregroundStyle(Theme.success)
+            .foregroundStyle(Theme.statusReady)
         case .failure(let message):
             HStack(alignment: .top, spacing: 5) {
                 Image(systemName: "xmark.circle.fill")
@@ -304,7 +286,7 @@ struct AIModelsSettingsTabView: View {
                     .lineLimit(2)
                     .textSelection(.enabled)
             }
-            .foregroundStyle(Color.red)
+            .foregroundStyle(Theme.statusError)
         }
     }
 
@@ -313,7 +295,7 @@ struct AIModelsSettingsTabView: View {
             Image(systemName: "lock.shield")
                 .font(.system(size: 11))
             Text("模型服务 API 密钥仅保存在本机登录钥匙串，不上传云端也不写入本地备份包")
-                .font(.system(size: 11))
+                .font(Theme.rowSubtitleFont)
         }
         .foregroundStyle(Theme.tertiary)
         .frame(maxWidth: .infinity, alignment: .center)
@@ -422,7 +404,7 @@ private struct AIModelProfileEditorSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(existingProfile == nil ? "添加模型配置" : "编辑模型配置")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Theme.ink)
                 Text("支持 OpenAI Responses、Gemini 原生与 OpenAI Chat Completions；密钥保存在本机钥匙串")
                     .font(.system(size: 12))
@@ -432,7 +414,7 @@ private struct AIModelProfileEditorSheet: View {
             .padding(.top, 18)
             .padding(.bottom, 14)
 
-            Theme.separator.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -466,7 +448,7 @@ private struct AIModelProfileEditorSheet: View {
                         SettingsDivider()
                         SettingsRow(title: "设为默认模型", subtitle: "作为未单独指定场景的默认回退模型") {
                             Toggle("", isOn: $makeDefault)
-                                .toggleStyle(.switch)
+                                .toggleStyle(FogToggleStyle())
                                 .labelsHidden()
                                 .disabled(isOnlyProfile && makeDefault)
                         }
@@ -479,7 +461,7 @@ private struct AIModelProfileEditorSheet: View {
                 .padding(20)
             }
 
-            Theme.separator.frame(height: 0.5)
+            Theme.hairline.frame(height: 0.5)
 
             HStack(spacing: 10) {
                 SettingsButton(title: testState == .testing ? "测试中…" : "测试连接") {
@@ -493,28 +475,16 @@ private struct AIModelProfileEditorSheet: View {
                     dismiss()
                 }
 
-                Button {
+                SettingsPrimaryButton(title: "保存", isEnabled: canSave) {
                     saveAndDismiss()
-                } label: {
-                    Text("保存")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 5.5)
-                        .background(
-                            canSave ? Theme.accent : Theme.accent.opacity(0.35),
-                            in: RoundedRectangle(cornerRadius: 7)
-                        )
                 }
-                .buttonStyle(.plain)
-                .disabled(!canSave)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            .background(Theme.footerBase)
         }
         .frame(width: 560, height: 470)
-        .background(Theme.panelSolid)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
         .onChange(of: format) { _, _ in testState = nil }
         .onChange(of: baseURL) { _, _ in testState = nil }
         .onChange(of: model) { _, _ in testState = nil }
@@ -605,38 +575,38 @@ private struct AIModelProfileEditorSheet: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.fogDeep, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .success(let elapsed):
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.success)
+                    .foregroundStyle(Theme.statusReady)
                 Text(String(format: "连接测试通过，响应耗时 %.1fs", elapsed))
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.success)
+                    .foregroundStyle(Theme.statusReady)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.success.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.statusReady.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(Theme.success.opacity(0.28), lineWidth: 0.6)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Theme.statusReady.opacity(0.28), lineWidth: 0.75)
             )
         case .failure(let message):
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Theme.statusError)
                     .padding(.top, 1)
                 Text(message)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Theme.statusError)
                     .textSelection(.enabled)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.statusError.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(Color.red.opacity(0.24), lineWidth: 0.6)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Theme.statusError.opacity(0.24), lineWidth: 0.75)
             )
         }
     }

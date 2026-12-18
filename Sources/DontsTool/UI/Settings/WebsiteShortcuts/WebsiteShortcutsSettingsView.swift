@@ -14,36 +14,60 @@ struct WebsiteShortcutsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("按分组、系统、子页面、环境打开网址，例如 ops avatar management prod。省略环境时列出全部候选地址。")
-                .font(.system(size: 12)).foregroundStyle(Theme.secondary)
             HStack(spacing: 8) {
-                Button("添加分组", systemImage: "plus") { editing = .group() }
+                Text("按分组、系统、子页面、环境打开网址，例如 ops avatar management prod。")
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
                 Spacer()
-                Button("JSON 配置") { jsonDraft = .init(text: store.editableJSON) }
-                Button("导入…", action: importFile)
-                Button("导出…", action: exportFile)
-            }
-            .controlSize(.small)
-            if let loadError = store.loadError { message(loadError, color: Theme.warning) }
-            if let error { message(error, color: .red) }
-            if let notice { message(notice, color: Theme.success) }
-            if store.configuration.groups.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("先添加一个网址分组", systemImage: "link.badge.plus")
-                        .font(.system(size: 14, weight: .medium))
-                    Text("例如 gh 管理代码仓库，ops 管理系统的测试和生产环境。配置仅保存在本机。")
-                        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                    Button("查看 JSON 示例") { jsonDraft = .init(text: Self.exampleJSON) }
-                        .controlSize(.small)
+                SettingsButton(title: "JSON 配置") { jsonDraft = .init(text: store.editableJSON) }
+                SettingsButton(title: "导入…", action: importFile)
+                SettingsButton(title: "导出…", action: exportFile)
+                Button {
+                    editing = .group()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text("添加分组")
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(18)
-                .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 10))
+                .buttonStyle(FogInkButtonStyle(compact: true))
             }
+
+            if let loadError = store.loadError { message(loadError, color: Theme.statusWarning) }
+            if let error { message(error, color: Theme.statusError) }
+            if let notice { message(notice, color: Theme.statusReady) }
+
+            if store.configuration.groups.isEmpty {
+                FogSurface(cornerRadius: Metrics.settingsGroupCornerRadius, showsShadow: true, shadowRadius: 8, shadowY: 2) {
+                    HStack(spacing: 14) {
+                        FogOrganicSwatchCard(swatch: .mist, symbol: "link.badge.plus", symbolSize: 20, cornerRadius: 10)
+                            .frame(width: 48, height: 48)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("先添加一个网址分组")
+                                .font(Theme.rowTitleFont)
+                                .foregroundStyle(Theme.ink)
+                            Text("例如 gh 管理代码仓库，ops 管理系统的测试和生产环境。配置仅保存在本机。")
+                                .font(Theme.rowSubtitleFont)
+                                .foregroundStyle(Theme.secondary)
+                            SettingsButton(title: "查看 JSON 示例") {
+                                jsonDraft = .init(text: Self.exampleJSON)
+                            }
+                            .padding(.top, 2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                }
+            }
+
             ForEach(Array(store.configuration.groups.enumerated()), id: \.element.keyword) { index, group in
                 groupView(group, index: index)
             }
+
             Text("gh 配置后接管内置 GitHub 搜索；json、kb 等其他内置前缀不可占用。")
-                .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                .font(Theme.rowSubtitleFont)
+                .foregroundStyle(Theme.tertiary)
         }
         .sheet(item: $editing) { draft in
             ShortcutFormSheet(draft: draft, configuration: store.configuration) { proposal in
@@ -60,72 +84,106 @@ struct WebsiteShortcutsSettingsView: View {
             }
         }
         .alert(item: $pendingDeletion) { deletion in
-            Alert(title: Text(deletion.title), message: Text("保存后立即生效。可先导出 JSON 留作备份。"),
-                primaryButton: .destructive(Text("删除")) { delete(deletion) }, secondaryButton: .cancel(Text("取消")))
+            Alert(
+                title: Text(deletion.title),
+                message: Text("保存后立即生效。可先导出 JSON 留作备份。"),
+                primaryButton: .destructive(Text("删除")) { delete(deletion) },
+                secondaryButton: .cancel(Text("取消"))
+            )
         }
     }
 
     private func groupView(_ group: WebsiteShortcutGroup, index: Int) -> some View {
-        SettingsGroup(caption: "\(group.keyword) · \(group.name)") {
+        SettingsGroup(caption: "\(group.keyword) // \(group.name)") {
             HStack(spacing: 8) {
-                Text(group.keyword).font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 5))
-                Text("\(group.items.count) 个系统 · \(group.items.reduce(0) { $0 + $1.pages.count }) 个子页面").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                FogPillBadge(group.keyword, style: .fog, compact: true)
+                Text("\(group.items.count) 个系统 · \(group.items.reduce(0) { $0 + $1.pages.count }) 个子页面")
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
                 Spacer()
-                Button("添加系统") { editing = .item(group: index) }.controlSize(.small)
+                SettingsButton(title: "添加系统") { editing = .item(group: index) }
                 Menu {
                     Button("编辑分组") { editing = .group(index: index, value: group) }
                     Button("删除分组…", role: .destructive) {
                         pendingDeletion = .init(group: index, item: nil, title: "删除“\(group.name)”及其 \(group.items.count) 个系统？")
                     }
-                } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton).fixedSize().help("分组操作")
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(Theme.controlFill, in: Circle())
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("分组操作")
                 .accessibilityLabel("\(group.name)分组操作")
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
             if group.items.isEmpty {
                 SettingsDivider()
                 Text("还没有系统，点击“添加系统”开始配置。")
-                    .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .font(Theme.rowSubtitleFont)
+                    .foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
             }
+
             ForEach(Array(group.items.enumerated()), id: \.element.key) { offset, item in
                 SettingsDivider()
                 HStack(alignment: .top, spacing: 12) {
-                    Text(item.key).font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .padding(6).frame(minWidth: 36)
-                        .background(Theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
+                    Text(item.key)
+                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .frame(minWidth: 38)
+                        .background(Theme.fogDeep, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.name).font(.system(size: 13, weight: .medium))
+                        Text(item.name)
+                            .font(Theme.rowTitleFont)
+                            .foregroundStyle(Theme.ink)
                         if item.environments.isEmpty {
                             address(item.url)
                         } else {
                             ForEach(item.environments, id: \.key) { environment in
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(environment.name.isEmpty ? environment.key : environment.name)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundStyle(Theme.accent)
-                                        .padding(.horizontal, 5).padding(.vertical, 2)
-                                        .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 4))
-                                        .fixedSize()
+                                    FogPillBadge(
+                                        environment.name.isEmpty ? environment.key : environment.name,
+                                        style: .organic(environmentSwatch(for: environment)),
+                                        compact: true
+                                    )
+                                    .fixedSize()
                                     address(environment.url)
                                 }
                             }
                         }
                         if !item.pages.isEmpty {
                             Text("\(item.pages.count) 个子页面：" + item.pages.map { $0.name.isEmpty ? $0.key : $0.name }.joined(separator: "、"))
-                                .font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(2)
+                                .font(Theme.rowSubtitleFont)
+                                .foregroundStyle(Theme.secondary)
+                                .lineLimit(2)
                         }
                         if !item.aliases.isEmpty {
                             Text("别名：" + item.aliases.joined(separator: "、"))
-                                .font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(2)
+                                .font(Theme.rowSubtitleFont)
+                                .foregroundStyle(Theme.secondary)
+                                .lineLimit(2)
                         }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    Button("编辑") { editing = .item(group: index, index: offset, value: item) }
-                        .controlSize(.small).accessibilityLabel("编辑\(item.name)")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    SettingsButton(title: "编辑") {
+                        editing = .item(group: index, index: offset, value: item)
+                    }
+                    .accessibilityLabel("编辑\(item.name)")
                 }
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
                 .contextMenu {
                     Button("编辑系统") { editing = .item(group: index, index: offset, value: item) }
                     Button("删除系统…", role: .destructive) { pendingDeletion = .init(group: index, item: offset, title: "删除系统“\(item.name)”？") }
@@ -134,14 +192,32 @@ struct WebsiteShortcutsSettingsView: View {
         }
     }
 
+    private func environmentSwatch(for env: WebsiteShortcutEnvironment) -> Theme.OrganicSwatch {
+        let lower = env.key.lowercased()
+        if lower.contains("prod") || lower.contains("live") || env.name.contains("生产") || env.name.contains("线上") {
+            return .blush
+        }
+        if lower.contains("stag") || lower.contains("pre") || env.name.contains("预发") {
+            return .oat
+        }
+        return .mist
+    }
+
     private func address(_ url: String) -> some View {
-        Text(url).font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle).help(url)
+        Text(url)
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .help(url)
             .textSelection(.enabled)
     }
 
     private func message(_ text: String, color: Color) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(color).textSelection(.enabled)
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(color)
+            .textSelection(.enabled)
     }
 
     private func delete(_ deletion: ShortcutDeletion) {
@@ -154,8 +230,10 @@ struct WebsiteShortcutsSettingsView: View {
 
     private func importFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]; panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false; panel.prompt = "载入配置"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "载入配置"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let handle = try FileHandle(forReadingFrom: url)
@@ -170,7 +248,8 @@ struct WebsiteShortcutsSettingsView: View {
 
     private func exportFile() {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]; panel.nameFieldStringValue = "dontstool-websites.json"
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "dontstool-websites.json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try Data(store.editableJSON.utf8).write(to: url, options: .atomic); notice = "配置已导出"; error = nil }
         catch { self.error = error.localizedDescription }

@@ -6,7 +6,7 @@ struct ToolsSettingsTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsGroup(caption: "内置工具") {
+            SettingsGroup(caption: "built_in // 内置工具开关") {
                 ForEach(Array(providerEntries.enumerated()), id: \.offset) { offset, entry in
                     if offset > 0 { SettingsDivider() }
                     SettingsRow(title: entry.name, subtitle: entry.hint) {
@@ -14,7 +14,7 @@ struct ToolsSettingsTabView: View {
                             get: { settings.isProviderEnabled(entry.id) },
                             set: { settings.setProviderEnabled(entry.id, to: $0) }
                         ))
-                        .toggleStyle(.switch)
+                        .toggleStyle(FogToggleStyle())
                         .labelsHidden()
                     }
                 }

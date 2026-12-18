@@ -178,7 +178,7 @@ struct PluginsSettingsTabView: View {
                         .foregroundStyle(Theme.tertiary)
                     sourceTagPill(sourceLabel, isLocal: metadata == nil && record.origin == .user)
                     if let updateInfo {
-                        accentPill("可更新至 v\(updateInfo.entry.version)")
+                        FogPillBadge("可更新至 v\(updateInfo.entry.version)", style: .organic(.oat), compact: true)
                     }
                 }
 
@@ -202,7 +202,7 @@ struct PluginsSettingsTabView: View {
                 case .failed(let message):
                     Text("加载失败：\(message)")
                         .font(Theme.settingSubtitleFont)
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Theme.statusError)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -227,7 +227,7 @@ struct PluginsSettingsTabView: View {
                         get: { pluginManager.isRecordEnabled(record) },
                         set: { pluginManager.setRecordEnabled(record, to: $0) }
                     ))
-                    .toggleStyle(.switch)
+                    .toggleStyle(FogToggleStyle())
                     .labelsHidden()
                     .disabled(isBusy)
                 case .failed:
@@ -303,7 +303,7 @@ struct PluginsSettingsTabView: View {
                     if let loadError {
                         Text("拉取失败：\(loadError)")
                             .font(.system(size: 11))
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(Theme.statusError)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -391,7 +391,7 @@ struct PluginsSettingsTabView: View {
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.tertiary)
                     if entry.official == true {
-                        accentPill("官方推荐")
+                        FogPillBadge("官方推荐", style: .organic(.sage), compact: true)
                     }
                 }
                 if let summary = entry.summary, !summary.isEmpty {
@@ -566,13 +566,14 @@ struct PluginsSettingsTabView: View {
     }
 
     private func statusBanner(message: String, isError: Bool) -> some View {
-        HStack(spacing: 8) {
+        let toneColor = isError ? Theme.statusError : Theme.statusReady
+        return HStack(spacing: 8) {
             Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 12))
-                .foregroundStyle(isError ? Color.red : Theme.success)
+                .foregroundStyle(toneColor)
             Text(message)
                 .font(.system(size: 12))
-                .foregroundStyle(isError ? Color.red : Theme.ink)
+                .foregroundStyle(isError ? Theme.statusError : Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
             Button {
@@ -587,12 +588,12 @@ struct PluginsSettingsTabView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(
-            (isError ? Color.red : Theme.success).opacity(0.08),
-            in: RoundedRectangle(cornerRadius: Metrics.settingsGroupCornerRadius)
+            toneColor.opacity(0.08),
+            in: RoundedRectangle(cornerRadius: Metrics.settingsGroupCornerRadius, style: .continuous)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: Metrics.settingsGroupCornerRadius)
-                .strokeBorder((isError ? Color.red : Theme.success).opacity(0.24), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: Metrics.settingsGroupCornerRadius, style: .continuous)
+                .strokeBorder(toneColor.opacity(0.24), lineWidth: 0.75)
         )
     }
 
@@ -602,20 +603,7 @@ struct PluginsSettingsTabView: View {
             .foregroundStyle(Theme.secondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Theme.controlFill, in: Capsule())
-    }
-
-    private func accentPill(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(Theme.accent)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Theme.accentFill, in: Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(Theme.accentBorder, lineWidth: 0.5)
-            )
+            .background(Theme.fogDeep, in: Capsule())
     }
 }
 
@@ -643,18 +631,16 @@ private struct PluginInstallConfirmationSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "puzzlepiece.extension.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(Theme.accentBorder, lineWidth: 0.6)
-                    )
+                FogOrganicSwatchCard(
+                    swatch: .mist,
+                    symbol: "puzzlepiece.extension.fill",
+                    symbolSize: 16,
+                    cornerRadius: 8
+                )
+                .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(staged.isUpdate ? "确认更新插件" : "确认安装插件")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Theme.ink)
                     Text("\(staged.manifest.name)（\(staged.manifest.id)）")
                         .font(.system(size: 12))
@@ -716,7 +702,7 @@ private struct PluginInstallConfirmationSheet: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: "checkmark.circle")
                                         .font(.system(size: 12))
-                                        .foregroundStyle(Theme.accent)
+                                        .foregroundStyle(Theme.statusReady)
                                     Text(permission.displayName)
                                         .font(.system(size: 12.5, weight: .medium))
                                         .foregroundStyle(Theme.ink)
@@ -764,7 +750,7 @@ private struct PluginInstallConfirmationSheet: View {
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.system(size: 12))
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(Theme.statusError)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -778,25 +764,18 @@ private struct PluginInstallConfirmationSheet: View {
                 }
                 .disabled(isCommitting)
 
-                Button {
+                SettingsPrimaryButton(
+                    title: isCommitting ? "安装中…" : (staged.isUpdate ? "确认更新" : "确认安装"),
+                    isEnabled: canConfirm
+                ) {
                     commit()
-                } label: {
-                    Text(isCommitting ? "安装中…" : (staged.isUpdate ? "确认更新" : "确认安装"))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(
-                            canConfirm ? Theme.accent : Theme.accent.opacity(0.4),
-                            in: RoundedRectangle(cornerRadius: 7)
-                        )
                 }
-                .buttonStyle(.plain)
-                .disabled(!canConfirm)
             }
         }
         .padding(18)
         .frame(width: 480)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
         .onDisappear {
             if !didCommit {
                 onCleanup()
@@ -863,18 +842,16 @@ private struct BatchPluginInstallConfirmationSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "square.stack.3d.down.right.fill")
-                    .font(.system(size: 18))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .strokeBorder(Theme.accentBorder, lineWidth: 0.6)
-                    )
+                FogOrganicSwatchCard(
+                    swatch: .sage,
+                    symbol: "square.stack.3d.down.right.fill",
+                    symbolSize: 16,
+                    cornerRadius: 8
+                )
+                .frame(width: 34, height: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("安装全部推荐插件（\(items.count) 个）")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Theme.ink)
                     Text("来源：\(sourceName)")
                         .font(.system(size: 12))
@@ -926,7 +903,7 @@ private struct BatchPluginInstallConfirmationSheet: View {
                                 HStack(spacing: 8) {
                                     Image(systemName: "checkmark.circle")
                                         .font(.system(size: 12))
-                                        .foregroundStyle(Theme.accent)
+                                        .foregroundStyle(Theme.statusReady)
                                     Text(permission.displayName)
                                         .font(.system(size: 12.5, weight: .medium))
                                         .foregroundStyle(Theme.ink)
@@ -969,7 +946,10 @@ private struct BatchPluginInstallConfirmationSheet: View {
                 }
                 .disabled(isCommitting)
 
-                Button {
+                SettingsPrimaryButton(
+                    title: isCommitting ? "安装中…" : "确认安装（\(items.count)）",
+                    isEnabled: canConfirm
+                ) {
                     guard canConfirm else { return }
                     isCommitting = true
                     Task {
@@ -978,23 +958,13 @@ private struct BatchPluginInstallConfirmationSheet: View {
                         didCommit = true
                         dismiss()
                     }
-                } label: {
-                    Text(isCommitting ? "安装中…" : "确认安装（\(items.count)）")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(
-                            canConfirm ? Theme.accent : Theme.accent.opacity(0.4),
-                            in: RoundedRectangle(cornerRadius: 7)
-                        )
                 }
-                .buttonStyle(.plain)
-                .disabled(!canConfirm)
             }
         }
         .padding(18)
         .frame(width: 500)
+        .background(Theme.canvas)
+        .tint(Theme.ink)
         .onDisappear {
             if !didCommit {
                 onCleanup()
