@@ -13,8 +13,10 @@ enum Motion {
 
     // MARK: - 时长令牌（ms -> s）
 
-    static var panelEnter: Double { duration(180) }
-    static var panelExit: Double { duration(120) }
+    static var panelEnter: Double { duration(230) }
+    static var panelExit: Double { duration(140) }
+    static var panelEnterOffset: CGFloat { reduceMotion ? 0 : 16 }
+    static var panelExitOffset: CGFloat { reduceMotion ? 0 : 10 }
     static var panelHeightMorph: Double { duration(160) }
     static var pinnedStripCollapse: Double { duration(150) }
     static var selectionChange: Double { duration(130) }
@@ -76,21 +78,22 @@ enum Motion {
     static var contentEasing: Animation { .easeOut(duration: listUpdate) }
     static var hoverEasing: Animation { .easeOut(duration: rowHover) }
 
-    /// 与面板进出场曲线 `cubic-bezier(0.2, 0.8, 0.2, 1)` 同步（CADisplayLink 驱动）。
+    /// 与面板进出场曲线同步（CADisplayLink 驱动）：
+    /// 入场位移动画采用平滑指数减速曲线（1 - (1 - t)^3.2），在 120Hz 下全程可见柔和上浮落位；
+    /// 退场采用平滑加速（t^2）。
     static func panelProgress(_ progress: Double, dismissing: Bool) -> Double {
         let x = min(1, max(0, progress))
         if dismissing { return x * x }
-        var lower = 0.0
-        var upper = 1.0
-        for _ in 0..<16 {
-            let t = (lower + upper) / 2
-            let inverse = 1 - t
-            let curveX = 3 * inverse * inverse * t * 0.2 + 3 * inverse * t * t * 0.2 + t * t * t
-            if curveX < x { lower = t } else { upper = t }
-        }
-        let t = (lower + upper) / 2
-        let inverse = 1 - t
-        return 3 * inverse * inverse * t * 0.8 + 3 * inverse * t * t + t * t * t
+        return 1 - pow(1 - x, 3.2)
+    }
+
+    /// 入场透明度比位移略快浮现（1 - (1 - t)^5），且严格在完整结束帧才触达 1.0，避免位移中段半透明发虚。
+    static func panelAlphaProgress(_ progress: Double, dismissing: Bool) -> Double {
+        let x = min(1, max(0, progress))
+        if dismissing { return x * x }
+        let inverse = 1 - x
+        let sq = inverse * inverse
+        return 1 - sq * sq * inverse
     }
 }
 
@@ -99,7 +102,7 @@ enum Motion {
 /// 已可见窗口仅置前不重复闪烁，并严格遵循系统「减少动态效果」。
 @MainActor
 enum FogWindowMotion {
-    static func present(_ window: NSWindow, rise: CGFloat = 6, makeKey: Bool = true) {
+    static func present(_ window: NSWindow, rise: CGFloat = 12, makeKey: Bool = true) {
         let wasVisible = window.isVisible
         if wasVisible || Motion.reduceMotion {
             window.alphaValue = 1
@@ -121,12 +124,16 @@ enum FogWindowMotion {
         } else {
             window.orderFront(nil)
         }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Motion.duration(160)
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = Motion.duration(210)
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             context.allowsImplicitAnimation = false
             window.animator().alphaValue = 1
             window.animator().setFrame(targetFrame, display: true)
-        }
+        }, completionHandler: { [weak window] in
+            Task { @MainActor in
+                window?.alphaValue = 1
+            }
+        })
     }
 }

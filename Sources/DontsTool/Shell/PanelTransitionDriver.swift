@@ -9,7 +9,7 @@ final class PanelTransitionDriver {
         let destination: NSPoint
         let alpha: CGFloat
         let targetAlpha: CGFloat
-        let startedAt: CFTimeInterval
+        var startedAt: CFTimeInterval?
         let duration: TimeInterval
         let isDismissing: Bool
         let completion: (@MainActor @Sendable () -> Void)?
@@ -51,7 +51,7 @@ final class PanelTransitionDriver {
         panel.animationBehavior = .none
 
         if !isReversing {
-            panel.setFrameOrigin(NSPoint(x: origin.x, y: origin.y - 8))
+            panel.setFrameOrigin(NSPoint(x: origin.x, y: origin.y - Motion.panelEnterOffset))
             panel.alphaValue = 0
         }
         panel.orderFront(nil)
@@ -72,7 +72,7 @@ final class PanelTransitionDriver {
         restingOrigin = origin
         begin(
             panel: panel,
-            destination: NSPoint(x: origin.x, y: origin.y - 4),
+            destination: NSPoint(x: origin.x, y: origin.y - Motion.panelExitOffset),
             targetAlpha: 0,
             duration: Motion.panelExit,
             isDismissing: true,
@@ -123,7 +123,7 @@ final class PanelTransitionDriver {
             destination: destination,
             alpha: panel.alphaValue,
             targetAlpha: targetAlpha,
-            startedAt: CACurrentMediaTime(),
+            startedAt: nil,
             duration: duration,
             isDismissing: isDismissing,
             completion: completion
@@ -144,23 +144,32 @@ final class PanelTransitionDriver {
 
     private func advance(token: UInt, timestamp: CFTimeInterval) {
         guard generation == token else { return }
-        guard let transition, let panel else {
+        guard var transition, let panel else {
             stopFrames()
             return
         }
-        let progress = min(1, max(0, (timestamp - transition.startedAt) / transition.duration))
+        // 在首个 VSync 帧锚定起点，避免 NSApp.activate() 和首次布局吃掉开场前 40ms。
+        let startedAt: CFTimeInterval
+        if let recorded = transition.startedAt {
+            startedAt = recorded
+        } else {
+            startedAt = timestamp
+            transition.startedAt = timestamp
+            self.transition = transition
+        }
+        let progress = min(1, max(0, (timestamp - startedAt) / transition.duration))
         // 系统设置在转场中改变时，下一帧立即到达最终状态。
         guard !Motion.reduceMotion, progress < 1 else {
             finish(token: token)
             return
         }
-        let eased = Motion.panelProgress(progress, dismissing: transition.isDismissing)
-        let amount = CGFloat(eased)
+        let positionAmount = CGFloat(Motion.panelProgress(progress, dismissing: transition.isDismissing))
+        let alphaAmount = CGFloat(Motion.panelAlphaProgress(progress, dismissing: transition.isDismissing))
         panel.setFrameOrigin(NSPoint(
-            x: transition.origin.x + (transition.destination.x - transition.origin.x) * amount,
-            y: transition.origin.y + (transition.destination.y - transition.origin.y) * amount
+            x: transition.origin.x + (transition.destination.x - transition.origin.x) * positionAmount,
+            y: transition.origin.y + (transition.destination.y - transition.origin.y) * positionAmount
         ))
-        panel.alphaValue = transition.alpha + (transition.targetAlpha - transition.alpha) * amount
+        panel.alphaValue = transition.alpha + (transition.targetAlpha - transition.alpha) * alphaAmount
     }
 
     private func finish(token: UInt) {

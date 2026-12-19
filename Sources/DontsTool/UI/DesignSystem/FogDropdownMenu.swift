@@ -219,12 +219,15 @@ struct FogSelectField<Value: Hashable>: View {
 
 // MARK: - Anchor NSView
 
+private final class FogDropdownAnchorNSView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 private struct FogDropdownAnchorView: NSViewRepresentable {
     let onResolve: (NSView) -> Void
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
-        view.isHidden = true
+        let view = FogDropdownAnchorNSView(frame: .zero)
         DispatchQueue.main.async {
             onResolve(view)
         }
@@ -243,6 +246,10 @@ private struct FogDropdownAnchorView: NSViewRepresentable {
 private final class FogDropdownPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+}
+
+private final class FogDropdownHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 @MainActor
@@ -264,10 +271,15 @@ final class FogDropdownCoordinator: ObservableObject {
     private var globalMouseMonitor: Any?
     private var localKeyMonitor: Any?
     private var resignObserver: NSObjectProtocol?
+    private var parentResignKeyObserver: NSObjectProtocol?
     private var closeObserver: NSObjectProtocol?
     private var currentItems: [FogMenuItem] = []
     private let menuState = FogDropdownMenuState()
     private var lastDismissDate: Date = .distantPast
+
+    static func dismissActive() {
+        activeCoordinator?.dismiss()
+    }
 
     func toggle(
         header: String?,
@@ -331,11 +343,18 @@ final class FogDropdownCoordinator: ObservableObject {
         let paddedRoot = contentView
             .padding(Self.shadowPadding)
 
-        let hosting = NSHostingView(rootView: paddedRoot)
-        hosting.sizingOptions = []
+        let hosting = FogDropdownHostingView(rootView: paddedRoot)
+        // 必须先启用 intrinsicContentSize 测量真实内容高度，再关闭 sizingOptions 避免后续约束反推窗口抖动。
+        hosting.sizingOptions = [.intrinsicContentSize]
         let fitting = hosting.fittingSize
-        let panelWidth = max(minWidth + Self.shadowPadding * 2, ceil(fitting.width))
-        let panelHeight = min(maxHeight + Self.shadowPadding * 2, ceil(fitting.height))
+        hosting.sizingOptions = []
+
+        let fallbackWidth = contentView.resolvedCardWidth + Self.shadowPadding * 2
+        let fallbackHeight = min(maxHeight, contentView.estimatedContentHeight) + Self.shadowPadding * 2
+        let measuredWidth = fitting.width > Self.shadowPadding * 2 ? ceil(fitting.width) : fallbackWidth
+        let measuredHeight = fitting.height > Self.shadowPadding * 2 ? ceil(fitting.height) : fallbackHeight
+        let panelWidth = max(minWidth + Self.shadowPadding * 2, measuredWidth)
+        let panelHeight = min(maxHeight + Self.shadowPadding * 2, max(40 + Self.shadowPadding * 2, measuredHeight))
         hosting.frame = NSRect(origin: .zero, size: NSSize(width: panelWidth, height: panelHeight))
 
         let anchorRectInWindow = anchorView.convert(anchorView.bounds, to: nil)
@@ -394,7 +413,13 @@ final class FogDropdownCoordinator: ObservableObject {
         panel.worksWhenModal = true
         panel.appearance = parentWindow.effectiveAppearance
         panel.level = NSWindow.Level(rawValue: max(parentWindow.level.rawValue + 1, NSWindow.Level.popUpMenu.rawValue))
-        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        var behavior: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .transient]
+        if parentWindow.collectionBehavior.contains(.canJoinAllSpaces) {
+            behavior.insert(.canJoinAllSpaces)
+        } else {
+            behavior.insert(.moveToActiveSpace)
+        }
+        panel.collectionBehavior = behavior
         panel.contentView = hosting
 
         self.panel = panel
@@ -414,12 +439,16 @@ final class FogDropdownCoordinator: ObservableObject {
             panel.alphaValue = 0
             parentWindow.addChildWindow(panel, ordered: .above)
             panel.orderFront(nil)
-            NSAnimationContext.runAnimationGroup { context in
+            NSAnimationContext.runAnimationGroup({ context in
                 context.duration = Motion.duration(130)
                 context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
                 panel.animator().alphaValue = 1
                 panel.animator().setFrame(targetFrame, display: true)
-            }
+            }, completionHandler: { [weak panel] in
+                Task { @MainActor in
+                    panel?.alphaValue = 1
+                }
+            })
         }
 
         installMonitors(for: panel, parentWindow: parentWindow)
@@ -447,15 +476,25 @@ final class FogDropdownCoordinator: ObservableObject {
     }
 
     private func installMonitors(for panel: NSPanel, parentWindow: NSWindow) {
-        let clickMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: clickMask) { [weak self, weak panel] event in
+        let clickMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: clickMask) { [weak self, weak panel, weak parentWindow] event in
             guard let self, let panel else { return event }
-            if event.window !== panel {
+            guard event.window !== panel else { return event }
+            if event.type == .scrollWheel {
                 self.dismiss()
+                return event
             }
-            return event
+            let clickedAnchor: Bool = {
+                guard event.window === parentWindow, let anchorView = self.anchorView else { return false }
+                let point = anchorView.convert(event.locationInWindow, from: nil)
+                return anchorView.bounds.contains(point)
+            }()
+            self.dismiss()
+            // 点击触发按钮本身时直接吞掉此次 mouseDown，避免按住松开后再次触发 toggle 重开菜单。
+            return clickedAnchor ? nil : event
         }
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: clickMask) { [weak self] _ in
+        let globalClickMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: globalClickMask) { [weak self] _ in
             Task { @MainActor in
                 self?.dismiss()
             }
@@ -473,10 +512,10 @@ final class FogDropdownCoordinator: ObservableObject {
                 self.moveHighlight(by: 1)
                 return nil
             case 36, 76: // Return / Enter
-                if self.executeHighlighted() {
-                    return nil
+                if !self.executeHighlighted() {
+                    self.dismiss()
                 }
-                return event
+                return nil
             default:
                 return event
             }
@@ -484,6 +523,15 @@ final class FogDropdownCoordinator: ObservableObject {
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification,
             object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.dismiss()
+            }
+        }
+        parentResignKeyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification,
+            object: parentWindow,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
@@ -506,11 +554,13 @@ final class FogDropdownCoordinator: ObservableObject {
         if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        if let parentResignKeyObserver { NotificationCenter.default.removeObserver(parentResignKeyObserver) }
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         localMouseMonitor = nil
         globalMouseMonitor = nil
         localKeyMonitor = nil
         resignObserver = nil
+        parentResignKeyObserver = nil
         closeObserver = nil
     }
 
@@ -543,6 +593,7 @@ final class FogDropdownCoordinator: ObservableObject {
         if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        if let parentResignKeyObserver { NotificationCenter.default.removeObserver(parentResignKeyObserver) }
         if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
     }
 }
@@ -558,7 +609,7 @@ struct FogDropdownContentView: View {
     @ObservedObject var state: FogDropdownMenuState
     let onSelect: (@escaping () -> Void) -> Void
 
-    private var estimatedContentHeight: CGFloat {
+    var estimatedContentHeight: CGFloat {
         var total: CGFloat = 10
         if header != nil { total += 28 }
         for item in items {
@@ -574,7 +625,7 @@ struct FogDropdownContentView: View {
         return total
     }
 
-    private var resolvedCardWidth: CGFloat {
+    var resolvedCardWidth: CGFloat {
         let titleFont = NSFont.systemFont(ofSize: 12.5, weight: .medium)
         let subtitleFont = NSFont.systemFont(ofSize: 10.5, weight: .regular)
         let headerFont = NSFont.systemFont(ofSize: 11, weight: .medium)
@@ -632,7 +683,7 @@ struct FogDropdownContentView: View {
                         menuRows
                     }
                     .scrollIndicators(.automatic)
-                    .frame(maxHeight: maxHeight - (header == nil ? 0 : 28))
+                    .frame(height: max(60, maxHeight - (header == nil ? 0 : 28)))
                 } else {
                     menuRows
                 }
@@ -653,7 +704,7 @@ struct FogDropdownContentView: View {
 
                 case .section(_, let title):
                     Text(title)
-                        .font(Theme.monoCaptionFont)
+                        .font(Theme.groupCaptionFont)
                         .foregroundStyle(Theme.tertiary)
                         .padding(.horizontal, 8)
                         .padding(.top, 5)

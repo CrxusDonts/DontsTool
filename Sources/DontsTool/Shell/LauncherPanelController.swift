@@ -22,6 +22,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
     private let searchField = SearchField()
     private let fieldEditor = LauncherFieldEditor()
     private let transitionDriver = PanelTransitionDriver()
+    private let entranceState = LauncherEntranceState()
     private var previousApp: NSRunningApplication?
     private var isVisible = false
     private var globalClickMonitor: Any?
@@ -96,6 +97,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
 
         refreshSearch()
         isVisible = true
+        entranceState.prepare()
         transitionDriver.show(panel: panel, at: origin)
         NSApp.activate()
         panel.makeKeyAndOrderFront(nil)
@@ -103,12 +105,15 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         startMonitoringOutsideClicks()
         Performance.end(interval)
         DispatchQueue.main.async { [weak self] in
-            self?.onDidShow?()
+            guard let self else { return }
+            self.entranceState.settle()
+            self.onDidShow?()
         }
     }
 
     func hide(restorePreviousApp: Bool = true) {
         guard isVisible else { return }
+        FogDropdownCoordinator.dismissActive()
         stopMonitoringOutsideClicks()
         model.closeActionPanel()
         isVisible = false
@@ -218,6 +223,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
             model: model,
             searchField: searchField,
             settings: settings,
+            entranceState: entranceState,
             onOpenSettings: { [weak self] in
                 guard let self else { return }
                 self.hide(restorePreviousApp: false)
@@ -498,6 +504,7 @@ final class LauncherPanelController: NSObject, NSWindowDelegate, OperationProgre
         switch action.presentation {
         case .openWindow:
             // Hide synchronously before activation; a delayed dismissal must not steal focus.
+            FogDropdownCoordinator.dismissActive()
             stopMonitoringOutsideClicks()
             isVisible = false
         anchoredTopY = nil

@@ -2,12 +2,35 @@ import AppKit
 import DontsToolCore
 import SwiftUI
 
+/// 启动器唤起时的内部层次入场状态：默认 `isSettled = true`，确保静态预览与无障碍“减弱动态效果”下零延迟落位。
+@MainActor
+final class LauncherEntranceState: ObservableObject {
+    @Published var isSettled = true
+
+    func prepare() {
+        guard !Motion.reduceMotion else {
+            isSettled = true
+            return
+        }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            isSettled = false
+        }
+    }
+
+    func settle() {
+        isSettled = true
+    }
+}
+
 /// 启动器面板内容（骨架 `A · fog-pinned-list`）：
 /// 54pt 搜索头 + Home 态顶部常用应用胶囊条 / 附着态预览卡 + 纯单列分组流 + ⌘K 叠卡抽屉 + 30pt 底栏 + Toast。
 struct LauncherPanelView: View {
     @ObservedObject var model: LauncherPanelModel
     let searchField: SearchField
     @ObservedObject var settings: SettingsStore
+    @ObservedObject var entranceState: LauncherEntranceState = LauncherEntranceState()
     let onOpenSettings: () -> Void
     var onOpenPluginsSettings: (() -> Void)? = nil
     var onPrefillExample: ((String) -> Void)? = nil
@@ -50,6 +73,13 @@ struct LauncherPanelView: View {
                         }
                     )
                     .transition(.opacity)
+                    .offset(y: entranceState.isSettled || Motion.reduceMotion ? 0 : 7)
+                    .scaleEffect(entranceState.isSettled || Motion.reduceMotion ? 1 : 0.985, anchor: .top)
+                    .opacity(entranceState.isSettled || Motion.reduceMotion ? 1 : 0.18)
+                    .animation(
+                        Motion.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84),
+                        value: entranceState.isSettled
+                    )
                 }
 
                 if let content = model.attachedContent {
@@ -71,6 +101,12 @@ struct LauncherPanelView: View {
                 }
 
                 resultList
+                    .offset(y: entranceState.isSettled || Motion.reduceMotion ? 0 : 12)
+                    .opacity(entranceState.isSettled || Motion.reduceMotion ? 1 : 0.16)
+                    .animation(
+                        Motion.reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.86).delay(0.025),
+                        value: entranceState.isSettled
+                    )
             }
             .clipped()
             .frame(maxHeight: .infinity)

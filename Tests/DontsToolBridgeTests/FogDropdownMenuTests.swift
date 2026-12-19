@@ -6,17 +6,15 @@ import Testing
 @Suite("FogDropdownMenu 渲染与浮窗生命周期")
 @MainActor
 struct FogDropdownMenuTests {
-    @Test func dropdownCoordinatorAttachesChildPanelAndDismissesCleanly() {
-        let hostWindow = NSWindow(
-            contentRect: NSRect(x: 200, y: 200, width: 680, height: 420),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
+    @Test func dropdownCoordinatorAttachesChildPanelAndDismissesCleanly() throws {
+        let hostWindow = LauncherPanel(size: NSSize(width: 680, height: 420))
+        hostWindow.setFrameOrigin(NSPoint(x: 200, y: 200))
         hostWindow.appearance = NSAppearance(named: .darkAqua)
         let anchor = NSView(frame: NSRect(x: 96, y: 340, width: 72, height: 22))
         hostWindow.contentView?.addSubview(anchor)
         hostWindow.layoutIfNeeded()
+        hostWindow.orderFront(nil)
+        defer { hostWindow.orderOut(nil) }
 
         let coordinator = FogDropdownCoordinator()
         coordinator.anchorView = anchor
@@ -39,12 +37,34 @@ struct FogDropdownMenuTests {
 
         #expect(coordinator.isPresented)
         #expect(hostWindow.childWindows?.count == 1)
-        let child = hostWindow.childWindows?.first
-        #expect(child?.isOpaque == false)
-        #expect(child?.backgroundColor == .clear)
-        #expect(child?.appearance?.name == .darkAqua)
+        let child = try #require(hostWindow.childWindows?.first)
+        #expect(child.isOpaque == false)
+        #expect(child.backgroundColor == .clear)
+        #expect(child.appearance?.name == .darkAqua)
+        #expect(child.collectionBehavior.contains(.canJoinAllSpaces))
+        #expect(child.frame.width >= 144 + 48)
+        #expect(child.frame.height >= 120 + 48)
+        #expect(child.contentView?.frame.height ?? 0 >= 120 + 48)
 
-        coordinator.dismiss()
+        // 同样验证长列表（需滚动）不会折叠为零高度
+        let manyItems = (1...20).map { idx in
+            FogMenuItem.action(id: "item-\(idx)", title: "应用选项 \(idx)") {}
+        }
+        coordinator.present(
+            header: nil,
+            items: manyItems,
+            alignment: .trailing,
+            minWidth: 180,
+            maxWidth: 260,
+            maxHeight: 240
+        )
+        let scrollChild = try #require(hostWindow.childWindows?.first)
+        #expect(scrollChild.frame.width >= 180 + 48)
+        #expect(scrollChild.frame.height >= 200)
+        #expect(scrollChild.contentView?.acceptsFirstMouse(for: nil) == true)
+
+        // dismissActive() 应能关闭当前活跃下拉菜单（供 LauncherPanel.hide 等非关闭路径复用）
+        FogDropdownCoordinator.dismissActive()
         #expect(!coordinator.isPresented)
         #expect(hostWindow.childWindows?.isEmpty ?? true)
     }
